@@ -1,0 +1,55 @@
+# Fabrique les installeurs Windows (.exe) et Mac (.dmg) d'OpenSpace.
+# Lancement À LA MAIN seulement (onglet Actions → Installeurs → Run workflow),
+# ou en poussant une étiquette de version (v0.0.2…) : les minutes Mac de
+# GitHub comptent 10 fois plus que les autres, on ne les gaspille pas.
+name: Installeurs
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  installeur:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            nom: OpenSpace-Windows
+            fichier: livrables/*.exe
+          - os: macos-latest
+            nom: OpenSpace-Mac
+            fichier: livrables/*.dmg
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Dépendances
+        run: npm ci
+
+      - name: Tests
+        run: node --test
+
+      - name: Fabrication
+        run: npm run paquet
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.nom }}
+          path: ${{ matrix.fichier }}
+          if-no-files-found: error
+          retention-days: 14

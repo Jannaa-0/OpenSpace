@@ -1,0 +1,14 @@
+# Liste BLANCHE : seul ce qui est nommé ici part sur GitHub.
+# Les maquettes, captures, anciennes versions, la mémoire du projet,
+# les caches et les installeurs fabriqués restent sur le PC.
+/*
+!/.gitignore
+!/.github/
+!/README.md
+!/LISEZMOI-MAC.md
+!/app/
+
+# dans app/ : jamais les dépendances ni les sorties de fabrication
+/app/node_modules/
+/app/dist/
+/app/out/

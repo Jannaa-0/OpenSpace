@@ -1,0 +1,163 @@
+/* OpenSpace — l'interface par-dessus la scène 3D.
+   Palette et style repris de OpenSpace4.html : panneaux crème, bordure
+   gauche colorée, ombre portée « pixel » sans flou. */
+:root {
+  --fond: #ebe4d7;
+  --panneau: #fbf8f2;
+  --panneau2: #f3ede2;
+  --ligne: #e3d9c8;
+  --ombre: #ddd2bf;
+  --encre: #3f3a33;
+  --doux: #8a8072;
+  --acc: #d9825b;
+  --acc-fonce: #b0623d;
+  --sauge: #7fa37a;
+  --poudre: #6f9fbf;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+
+html, body {
+  width: 100%; height: 100%; overflow: hidden;
+  background: var(--fond);
+  color: var(--encre);
+  font: 15px/1.45 "Segoe UI", system-ui, sans-serif;
+}
+
+/* La scène occupe toute la fenêtre, avec le vignettage de la maquette */
+#scene { position: fixed; inset: 0; }
+#scene canvas { display: block; }
+#scene::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(0,0,0,0) 62%, rgba(70,50,30,.10) 100%);
+}
+
+#etiquettes { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+.etiquette-piece {
+  position: absolute; transform: translate(-50%, -50%);
+  background: rgba(253,251,246,.92);
+  padding: 2px 9px;
+  border: 2px solid var(--ligne); border-left: 4px solid var(--c, #999);
+  border-radius: 4px;
+  box-shadow: 2px 2px 0 rgba(80,60,40,.12);
+  font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .03em;
+  white-space: nowrap;
+  pointer-events: auto; cursor: pointer;
+}
+.etiquette-piece:hover { background: #f6d9c8; }
+
+#bandeau {
+  position: fixed; top: 0; left: 0; right: 0;
+  background: #fbe3d8; color: var(--acc-fonce);
+  padding: 8px 16px; text-align: center; font-size: 13px; font-weight: 600;
+  border-bottom: 2px solid var(--ligne);
+}
+
+/* La bulle de Clawd : elle suit sa tête */
+.bulle {
+  position: fixed; left: 50%; top: 30%;
+  transform: translate(-50%, calc(-100% - 14px));
+  max-width: min(440px, 80vw);
+  padding: 12px 16px;
+  background: var(--panneau);
+  border: 2px solid var(--ligne);
+  border-radius: 10px;
+  box-shadow: 4px 4px 0 var(--ombre);
+  font-size: 17px; font-weight: 600; text-align: center;
+  pointer-events: none;
+}
+.bulle::after {
+  content: ""; position: absolute; left: 50%; bottom: -10px;
+  width: 16px; height: 16px; margin-left: -8px;
+  background: var(--panneau);
+  border-right: 2px solid var(--ligne); border-bottom: 2px solid var(--ligne);
+  transform: rotate(45deg);
+}
+.bulle.apparait { animation: apparait .3s cubic-bezier(.2,1.4,.5,1); }
+@keyframes apparait { from { opacity: 0; transform: translate(-50%, calc(-100% - 4px)) scale(.85); } }
+
+/* Le panneau des questions, posé en bas, par-dessus la scène */
+#panneau {
+  position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
+  width: min(560px, 94vw);
+  max-height: 52vh; overflow-y: auto;
+  padding: 14px 16px;
+  background: var(--panneau);
+  border: 2px solid var(--ligne); border-left: 6px solid var(--acc);
+  border-radius: 6px;
+  box-shadow: 6px 6px 0 var(--ombre);
+  display: flex; flex-direction: column; gap: 10px;
+}
+
+#progression { font-size: 12px; font-weight: 700; color: var(--doux); text-transform: uppercase; letter-spacing: .04em; }
+.barre { height: 6px; margin-top: 5px; background: var(--panneau2); border: 1px solid var(--ligne); border-radius: 3px; overflow: hidden; }
+#progression-remplie { height: 100%; width: 0; background: var(--acc); transition: width .3s; }
+
+#indice { font-size: 13px; color: var(--doux); }
+
+#zone { display: flex; flex-direction: column; gap: 6px; }
+#zone:empty { display: none; }
+
+input[type="text"] {
+  width: 100%; padding: 9px 12px;
+  background: #fff; color: var(--encre);
+  border: 2px solid var(--ligne); border-radius: 4px;
+  font: inherit;
+}
+input[type="text"]:focus { outline: 2px solid var(--acc); outline-offset: 0; }
+
+.options { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px; }
+
+.option, .bouton {
+  font: inherit; color: var(--encre); cursor: pointer;
+  background: var(--panneau);
+  border: 2px solid var(--ligne); border-left-width: 6px;
+  border-radius: 4px;
+  box-shadow: 2px 2px 0 var(--ombre);
+  transition: transform .08s, box-shadow .08s, background-color .2s;
+}
+.option:hover, .bouton:hover { transform: translate(-1px, -1px); box-shadow: 3px 3px 0 var(--ombre); }
+.option:active, .bouton:active { transform: translate(1px, 1px); box-shadow: 0 0 0 var(--ombre); }
+
+.option {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 10px; text-align: left; font-weight: 600;
+  border-left-color: var(--ligne);
+}
+.option[aria-pressed="true"] { background: #fdf1eb; border-left-color: var(--acc); outline: 2px solid var(--acc); outline-offset: -2px; }
+.coche { font-size: 17px; width: 18px; text-align: center; }
+
+#actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+#actions:empty { display: none; }
+.bouton { padding: 8px 16px; font-weight: 800; border-left-color: var(--acc); }
+.bouton.principal { background: var(--acc); color: #fff; border-color: var(--acc-fonce); }
+.bouton.principal:hover { background: var(--acc-fonce); }
+.bouton.discret { border-left-color: var(--poudre); color: var(--doux); }
+.bouton:disabled { opacity: .5; cursor: wait; }
+
+details summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--doux); }
+.fichier { margin-top: 8px; }
+.fichier code { font-size: 12px; color: var(--acc-fonce); font-weight: 700; }
+pre {
+  margin-top: 3px; padding: 8px 10px;
+  background: #fff; border: 2px solid var(--panneau2); border-radius: 4px;
+  white-space: pre-wrap; font-size: 12px;
+}
+ul.fait { padding-left: 18px; font-size: 13px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .bulle.apparait { animation: none; }
+  .option, .bouton { transition: none; }
+}
+
+/* La fiche de poste d'un collègue, en français clair */
+.fiche { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 4px 0 6px; font-size: 14px; }
+.fiche dt { font-weight: 800; color: var(--acc-fonce); }
+.fiche dd { margin: 0; }
+
+/* « Mes IA » : une ligne par IA du catalogue */
+.ia-ligne { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--ligne); }
+.ia-ligne strong { font-size: 15px; }
+.ia-ligne .ia-statut { grid-column: 1; font-size: 13px; color: #8a8072; }
+.ia-ligne > span:last-child { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 6px; }

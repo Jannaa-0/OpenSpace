@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:">
+  <title>OpenSpace</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="scene" aria-hidden="true"></div>
+  <div id="etiquettes" aria-hidden="true"></div>
+  <p id="bulle" class="bulle" hidden></p>
+  <div id="bandeau" hidden></div>
+
+  <section id="panneau" hidden>
+    <div id="progression" hidden>
+      <span id="progression-texte"></span>
+      <div class="barre"><div id="progression-remplie"></div></div>
+    </div>
+    <p id="indice" hidden></p>
+    <div id="zone"></div>
+    <div id="actions"></div>
+  </section>
+
+  <script src="vendor/three.min.js"></script>
+  <script src="accueil-donnees.js"></script>
+  <script src="embauche-donnees.js"></script>
+  <script src="scene3d.js"></script>
+  <script src="page.js"></script>
+</body>
+</html>

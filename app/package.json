@@ -1,0 +1,71 @@
+{
+  "name": "openspace",
+  "version": "0.0.1",
+  "private": true,
+  "description": "OpenSpace : un petit Clawd qui vous aide à construire votre équipe d'agents Claude Code.",
+  "license": "MIT",
+  "author": "Jannaa-0",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "paquet": "node construire-paquet.js"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "io.github.jannaa0.openspace",
+    "productName": "OpenSpace",
+    "electronVersion": "45.7.0",
+    "directories": {
+      "output": "../livrables",
+      "buildResources": "build"
+    },
+    "files": [
+      "package.json",
+      "main.js",
+      "preload.js",
+      "index.html",
+      "style.css",
+      "arborescence.js",
+      "agents.js",
+      "connecteurs.js",
+      "accueil-donnees.js",
+      "embauche-donnees.js",
+      "scene3d.js",
+      "page.js",
+      "vendor/three.min.js"
+    ],
+    "asar": true,
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "OpenSpace",
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "OpenSpace-Setup-${version}.${ext}"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "category": "public.app-category.productivity",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
+    },
+    "dmg": {
+      "artifactName": "OpenSpace-${version}-mac.${ext}"
+    }
+  }
+}

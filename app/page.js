@@ -1,0 +1,711 @@
+// OpenSpace — l'interface : l'éclosion, l'accueil, l'aperçu, la maison, l'embauche.
+// La scène 3D (scene3d.js) montre ; cette page parle et pose les questions.
+// N'a accès qu'à window.openspace et window.claude (voir preload.js).
+// Règle de sécurité : le texte de l'utilisateur passe TOUJOURS par
+// textContent. Aucun innerHTML dans ce fichier.
+'use strict'
+
+const { QUESTIONS, CHANTIERS, estFloue, MAX_AUTRE } = window.Accueil
+const S = window.Scene3D
+const EMB = window.Embauche
+
+const $ = id => document.getElementById(id)
+const bulle = $('bulle')
+const panneau = $('panneau')
+const indice = $('indice')
+const zone = $('zone')
+const actions = $('actions')
+
+const reponsesVides = () => ({
+  prenom: '', niveau: '', chantiers: [], chantierAutre: '',
+  descriptions: {}, aides: [], aideAutre: '', style: '',
+})
+
+const etat = { reponses: reponsesVides(), index: 0, relance: false, maison: null, equipe: [], passerelles: [], iaNouvelles: [] }
+
+// ---------------------------------------------------------------------------
+//  Petits outils d'affichage
+// ---------------------------------------------------------------------------
+
+// La bulle suit la tête de Clawd, image par image.
+S.surImage(({ tete }) => {
+  bulle.style.left = tete.x + 'px'
+  bulle.style.top = tete.y + 'px'
+})
+
+function dire(texte) {
+  bulle.hidden = !texte
+  bulle.textContent = texte || ''
+  bulle.classList.remove('apparait')
+  void bulle.offsetWidth
+  bulle.classList.add('apparait')
+}
+
+function preciser(texte) {
+  indice.hidden = !texte
+  indice.textContent = texte || ''
+}
+
+function vider() {
+  zone.replaceChildren()
+  actions.replaceChildren()
+  preciser('')
+  $('progression').hidden = true
+}
+
+// La caméra garde le sujet au-dessus du panneau, quelle que soit sa hauteur.
+function ajusterCadrage() {
+  const part = panneau.hidden ? 0 : (panneau.offsetHeight + 24) / window.innerHeight
+  S.reserverBas(part)
+}
+new ResizeObserver(ajusterCadrage).observe(panneau)
+
+function montrerPanneau(oui = true) {
+  panneau.hidden = !oui
+  ajusterCadrage()
+}
+
+function bouton(texte, auClic, style = '') {
+  const b = document.createElement('button')
+  b.type = 'button'
+  b.className = 'bouton ' + style
+  b.textContent = texte
+  b.addEventListener('click', auClic)
+  actions.append(b)
+  return b
+}
+
+function nomChantier(cle) {
+  if (cle === 'autre') return etat.reponses.chantierAutre.trim() || 'Autre'
+  const trouve = CHANTIERS.find(([c]) => c === cle)
+  return trouve ? trouve[1] : cle
+}
+
+/** Les pièces telles qu'elles seront créées (même règle que arborescence.js). */
+function piecesDesReponses() {
+  const vus = new Set()
+  const liste = []
+  for (const cle of etat.reponses.chantiers) {
+    const nom = nomChantier(cle)
+    if (vus.has(nom.toLowerCase())) continue
+    vus.add(nom.toLowerCase())
+    liste.push({ cle, nom })
+  }
+  return liste
+}
+
+// ---------------------------------------------------------------------------
+//  Les étapes : la question 4 se répète pour chaque pièce cochée
+// ---------------------------------------------------------------------------
+
+function etapes() {
+  const liste = []
+  for (const q of QUESTIONS) {
+    if (q.type === 'parChantier') {
+      for (const p of piecesDesReponses()) liste.push({ q, chantier: p.cle })
+    } else {
+      liste.push({ q })
+    }
+  }
+  return liste
+}
+
+// Le compteur compte les QUESTIONS, pas les étapes.
+function progression(liste, index) {
+  const { q, chantier } = liste[index]
+  const distinctes = [...new Set(liste.map(e => e.q))]
+  const n = distinctes.indexOf(q) + 1
+  let texte = `Question ${n} sur ${distinctes.length}`
+  if (chantier) {
+    const memes = liste.filter(e => e.q === q)
+    const k = memes.findIndex(e => e.chantier === chantier) + 1
+    texte += ` · ${nomChantier(chantier)} (${k}/${memes.length})`
+  }
+  $('progression').hidden = false
+  $('progression-texte').textContent = texte
+  $('progression-remplie').style.width = `${Math.round((n - 1) / distinctes.length * 100)}%`
+}
+
+// ---------------------------------------------------------------------------
+//  L'œuf
+// ---------------------------------------------------------------------------
+
+async function eclosion() {
+  vider()
+  dire('')
+  montrerPanneau(false)
+  S.vue('oeuf')
+  S.poserOeuf()
+  await S.eclore()
+  dire('Coucou ! Je viens d\'éclore. On fait connaissance ?')
+  bouton('Bonjour Clawd !', () => { etat.index = 0; poser() }, 'principal')
+  montrerPanneau()
+}
+
+// ---------------------------------------------------------------------------
+//  Une question
+// ---------------------------------------------------------------------------
+
+function poser(humeur = 'note', reproche = '') {
+  const liste = etapes()
+  if (etat.index >= liste.length) return apercu()
+
+  const { q, chantier } = liste[etat.index]
+  vider()
+  S.humeur(humeur)
+  progression(liste, etat.index)
+
+  // Où regarder : Clawd va dans la pièce dont on parle, sinon reste au bureau.
+  if (chantier) { S.clawdVers(chantier); S.vue('piece', chantier) }
+  else if (q.cle === 'chantiers') { S.clawdVers('bureau'); S.vue('ensemble') }
+  else { S.clawdVers('bureau'); S.vue('clawd') }
+
+  let texte = q.clawd.replace('{nom}', chantier ? nomChantier(chantier) : '')
+  if (q.cle === 'niveau' && etat.reponses.prenom) {
+    texte = `Enchanté, ${etat.reponses.prenom} ! ${texte}`
+  }
+  dire(reproche || texte)
+  preciser(reproche ? '' : q.aide)
+
+  if (q.type === 'texte' || q.type === 'parChantier') {
+    champTexte(q, chantier ? (etat.reponses.descriptions[chantier] || '') : etat.reponses[q.cle], () => suivant(q, chantier))
+  } else if (q.type === 'choix') choixUnique(q, etat.reponses)
+  else if (q.type === 'cases') casesACocher(q, etat.reponses, () => { if (q.cle === 'chantiers') S.definirPieces(piecesDesReponses()) })
+
+  bouton('Plus tard', () => passer(q, chantier), 'discret')
+  bouton('Suivant', () => suivant(q, chantier), 'principal')
+  montrerPanneau()
+}
+
+function champTexte(q, valeur, valider) {
+  const champ = document.createElement('input')
+  champ.type = 'text'
+  champ.id = 'champ'
+  champ.maxLength = q.max
+  champ.autocomplete = 'off'
+  champ.value = valeur || ''
+  champ.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); valider() }
+  })
+  zone.append(champ)
+  setTimeout(() => champ.focus(), 0)
+}
+
+function grilleOptions() {
+  const g = document.createElement('div')
+  g.className = 'options'
+  zone.append(g)
+  return g
+}
+
+// Une liste ne fait que RETENIR le choix ; c'est « Suivant » qui avance.
+function choixUnique(q, cible, auChoix) {
+  const grille = grilleOptions()
+  for (const [cle, libelle] of q.options) {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.className = 'option'
+    b.setAttribute('aria-pressed', String(cible[q.cle] === cle))
+    b.textContent = libelle
+    b.addEventListener('click', () => {
+      cible[q.cle] = cle
+      if (auChoix) auChoix(cle)
+      for (const autre of grille.children) autre.setAttribute('aria-pressed', String(autre === b))
+    })
+    grille.append(b)
+  }
+}
+
+function casesACocher(q, cible, auChangement) {
+  const cleAutre = q.cleAutre || (q.cle === 'chantiers' ? 'chantierAutre' : 'aideAutre')
+  const choisies = new Set(cible[q.cle])
+  const grille = grilleOptions()
+  // Cocher un chantier fait sortir sa pièce de terre, tout de suite.
+  const majScene = () => { if (auChangement) auChangement() }
+
+  const champAutre = document.createElement('input')
+  champAutre.type = 'text'
+  champAutre.maxLength = q.cleAutre ? EMB.MAX_AUTRE : MAX_AUTRE
+  champAutre.placeholder = q.cleAutre ? 'Quoi ?' : 'Lequel ?'
+  champAutre.value = cible[cleAutre] || ''
+  champAutre.hidden = !choisies.has('autre')
+  champAutre.addEventListener('input', () => { cible[cleAutre] = champAutre.value; majScene() })
+
+  for (const [cle, libelle] of q.options) {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.className = 'option'
+    const glyphe = document.createElement('span')
+    glyphe.className = 'coche'
+    const nom = document.createElement('span')
+    nom.textContent = libelle
+    b.append(glyphe, nom)
+
+    const peindre = () => {
+      const oui = choisies.has(cle)
+      b.setAttribute('aria-pressed', String(oui))
+      glyphe.textContent = oui ? '☑' : '☐'
+    }
+    peindre()
+    b.addEventListener('click', () => {
+      if (choisies.has(cle)) choisies.delete(cle)
+      else choisies.add(cle)
+      cible[q.cle] = q.options.map(([c]) => c).filter(c => choisies.has(c))
+      peindre()
+      if (cle === 'autre') {
+        champAutre.hidden = !choisies.has('autre')
+        if (!champAutre.hidden) champAutre.focus()
+      }
+      majScene()
+    })
+    grille.append(b)
+  }
+  zone.append(champAutre)
+  majScene()
+}
+
+function suivant(q, chantier) {
+  const r = etat.reponses
+
+  if (q.type === 'texte') {
+    r[q.cle] = ($('champ').value || '').trim()
+    if (!r[q.cle]) return poser('sourcil', 'Écris ton prénom, ou choisis « Plus tard ».')
+  }
+
+  if (q.type === 'parChantier') {
+    const texte = ($('champ').value || '').trim()
+    r.descriptions[chantier] = texte
+    // Une relance au maximum, puis on accepte : jamais de mur.
+    if (estFloue(texte) && !etat.relance) {
+      etat.relance = true
+      return poser('sourcil',
+        `Tu peux m'en dire un peu plus sur « ${nomChantier(chantier)} » ? ` +
+        'Par exemple : « je prépare un examen ».')
+    }
+  }
+
+  if (q.type === 'choix' && !r[q.cle]) {
+    return poser('sourcil', 'Choisis une réponse, ou « Plus tard ».')
+  }
+
+  if (q.type === 'cases') {
+    if (!r[q.cle].length) return poser('sourcil', 'Coche au moins une case, ou « Plus tard ».')
+    const cleAutre = q.cle === 'chantiers' ? 'chantierAutre' : 'aideAutre'
+    if (r[q.cle].includes('autre') && !r[cleAutre].trim()) {
+      return poser('sourcil', 'Tu as coché « Autre » : dis-moi lequel.')
+    }
+  }
+
+  etat.relance = false
+  etat.index += 1
+  poser()
+}
+
+function passer(q, chantier) {
+  const r = etat.reponses
+  if (q.type === 'parChantier') r.descriptions[chantier] = ''
+  else if (q.type === 'cases') r[q.cle] = []
+  else r[q.cle] = ''
+  if (q.cle === 'chantiers') S.definirPieces([])
+  etat.relance = false
+  etat.index += 1
+  poser()
+}
+
+// ---------------------------------------------------------------------------
+//  L'aperçu : rien n'est écrit avant « C'est parti »
+// ---------------------------------------------------------------------------
+
+async function apercu() {
+  vider()
+  const plan = await window.openspace.apercu(etat.reponses)
+  // Les noms définitifs viennent du processus principal, qui a revalidé.
+  S.definirPieces(plan.pieces.map(p => ({ cle: p.cle, nom: p.nom })))
+  S.clawdVers('bureau')
+  S.vue('ensemble')
+  S.humeur('content')
+
+  const prenom = etat.reponses.prenom ? `, ${etat.reponses.prenom}` : ''
+  dire(`Merci${prenom} ! Voilà ton open space.`)
+  preciser(`Je vais tout ranger dans : ${plan.racine}`)
+
+  const details = document.createElement('details')
+  const resume = document.createElement('summary')
+  resume.textContent = 'Voir ce que Clawd va écrire'
+  details.append(resume)
+  for (const f of plan.fichiers) {
+    const bloc = document.createElement('div')
+    bloc.className = 'fichier'
+    const chemin = document.createElement('code')
+    chemin.textContent = f.chemin
+    const contenu = document.createElement('pre')
+    contenu.textContent = f.contenu
+    bloc.append(chemin, contenu)
+    details.append(bloc)
+  }
+  details.addEventListener('toggle', ajusterCadrage)
+  zone.append(details)
+
+  bouton('Je modifie', () => { etat.index = 0; poser() }, 'discret')
+  const go = bouton('C\'est parti !', async () => {
+    go.disabled = true
+    const r = await window.openspace.creer(etat.reponses)
+    if (r.ok) fini(r)
+    else {
+      S.humeur('sourcil')
+      dire('Oups, je n\'ai pas réussi à ranger tes fichiers.')
+      preciser(r.erreur)
+      go.disabled = false
+    }
+  }, 'principal')
+  montrerPanneau()
+}
+
+function fini(resultat) {
+  vider()
+  S.humeur('joie')
+  S.feter()
+  const prenom = resultat.etat.prenom ? `, ${resultat.etat.prenom}` : ''
+  dire(`C'est rangé${prenom} ! Ton open space est prêt.`)
+
+  const liste = document.createElement('ul')
+  liste.className = 'fait'
+  for (const f of resultat.fait) {
+    const li = document.createElement('li')
+    li.textContent = `${f.chemin} — ${f.action}`
+    liste.append(li)
+  }
+  zone.append(liste)
+
+  bouton('Voir mon dossier', () => window.openspace.ouvrirDossier(), 'discret')
+  bouton('Entrer dans l\'open space', () => maison(resultat.etat, []), 'principal')
+  montrerPanneau()
+}
+
+// ---------------------------------------------------------------------------
+//  La maison : l'open space tel qu'il est
+// ---------------------------------------------------------------------------
+
+function maison(sauve, equipe = etat.equipe) {
+  vider()
+  etat.maison = sauve
+  etat.equipe = equipe
+  S.definirPieces((sauve.pieces || []).map(p => ({ cle: p.cle, nom: p.nom })))
+  S.definirEquipe(equipe)
+  S.clawdVers('bureau')
+  S.vue('ensemble')
+  S.humeur('content')
+  const prenom = sauve.prenom ? ` ${sauve.prenom}` : ''
+  dire(`Re-bonjour${prenom} !`)
+  const zones = (sauve.pieces || []).length
+  const nouvelle = etat.iaNouvelles.length
+    ? 'J\'ai trouvé une autre IA sur ton PC : va voir « Mes IA » si tu veux qu\'un collègue travaille avec elle. '
+    : ''
+  preciser(nouvelle + (zones
+    ? 'Pour embaucher un collègue, clique sur le nom d\'une zone, ou sur le bouton.'
+    : 'Ajoute d\'abord un chantier avec « Refaire l\'accueil » : chaque collègue travaille dans une zone.'))
+
+  bouton('Voir mon dossier', () => window.openspace.ouvrirDossier(), 'discret')
+  bouton('Refaire l\'accueil', () => {
+    etat.maison = null
+    etat.reponses = {
+      ...reponsesVides(),
+      prenom: sauve.prenom || '',
+      niveau: sauve.niveau || '',
+      style: sauve.style || '',
+      aides: Array.isArray(sauve.aides) ? sauve.aides : [],
+      aideAutre: sauve.aideAutre || '',
+    }
+    etat.index = 0
+    S.definirPieces([])
+    poser()
+  }, 'discret')
+  bouton('Mes IA', mesIA, 'discret')
+  if (zones) bouton('Embaucher un collègue', () => embaucher(), 'principal')
+  montrerPanneau()
+}
+
+// ---------------------------------------------------------------------------
+//  « Mes IA » : les autres IA qu'un collègue peut faire travailler.
+//  Détectées sur le PC, mais rien ne s'active sans l'accord de l'utilisateur.
+// ---------------------------------------------------------------------------
+
+const ETAT_IA = {
+  officiel: 'Trouvée sur ce PC',
+  perso: 'Trouvée : ta passerelle perso (non officielle)',
+  '': 'Pas installée sur ce PC',
+}
+
+async function mesIA() {
+  vider()
+  S.clawdVers('bureau')
+  S.vue('clawd')
+  S.humeur('note')
+  dire('Voici les autres IA que je sais faire travailler. C\'est toi qui choisis.')
+  preciser('Un collègue peut confier son travail à une IA activée ici. Elle travaille alors sur son propre quota, et ton collègue Claude vérifie le résultat.')
+  etat.iaNouvelles = []
+
+  const dessiner = liste => {
+    zone.replaceChildren()
+    for (const x of liste) {
+      const ligne = document.createElement('div')
+      ligne.className = 'ia-ligne'
+      const nom = document.createElement('strong'); nom.textContent = x.nom
+      const statut = document.createElement('span')
+      statut.className = 'ia-statut'
+      statut.textContent = x.actif ? 'Activée' : ETAT_IA[x.mode]
+      const boutons = document.createElement('span')
+      const b = (texte, style, auClic) => {
+        const e = document.createElement('button')
+        e.type = 'button'; e.className = 'bouton ' + style; e.textContent = texte
+        e.addEventListener('click', auClic); boutons.append(e)
+      }
+      if (x.trouve) {
+        b(x.actif ? 'Désactiver' : 'Activer', x.actif ? 'discret' : 'principal', async () => {
+          dessiner(await window.openspace.activerIA(x.cle, !x.actif))
+        })
+      }
+      b('Voir la doc', 'discret', () => window.openspace.ouvrirDoc(x.cle))
+      ligne.append(nom, statut, boutons)
+      zone.append(ligne)
+    }
+    etat.passerelles = liste.filter(x => x.actif).map(x => x.cle)
+    ajusterCadrage()
+  }
+  dessiner(await window.openspace.ia())
+  bouton('Retour à l\'open space', () => maison(etat.maison), 'principal')
+  montrerPanneau()
+}
+
+// ---------------------------------------------------------------------------
+//  L'embauche : 8 questions, une fiche de poste, un collègue à son bureau.
+//  Zéro jeton : les réponses floues sont repérées sans IA.
+// ---------------------------------------------------------------------------
+
+const emb = { poste: null, index: 0, relance: false, zoneImposee: false }
+
+const posteVide = zone => ({
+  zone: zone || '', repetition: '', frequence: '', mission: '', interdits: [], interditAutre: '',
+  critere: '', niveau: '', acces: ['lire'], nom: '', executant: etat.passerelles.length ? '' : 'claude',
+})
+
+function nomZone(cle) {
+  const p = ((etat.maison && etat.maison.pieces) || []).find(x => x.cle === cle)
+  return p ? p.nom : ''
+}
+
+// Un clic sur le nom d'une zone, depuis la maison, ouvre l'embauche ici.
+S.surClicZone(cle => { if (etat.maison && nomZone(cle) && !emb.poste) embaucher(cle) })
+
+function etapesEmbauche() {
+  const pieces = (etat.maison && etat.maison.pieces) || []
+  const choixZone = {
+    cle: 'zone', type: 'choix', options: pieces.map(p => [p.cle, p.nom]),
+    clawd: 'Dans quelle zone il va travailler ?',
+    aide: 'Sa fiche sera rangée dans le dossier de cette zone.',
+  }
+  const p = emb.poste
+  const questions = EMB.QUESTIONS.filter(q =>
+    (!q.passerelle || etat.passerelles.length) && (!q.si || q.si(p)))
+    .map(q => q.cle !== 'executant' ? q
+      : { ...q, options: q.options.filter(([c]) => c === 'claude' || etat.passerelles.includes(c)) })
+  return emb.zoneImposee ? questions : [choixZone, ...questions]
+}
+
+function embaucher(zone) {
+  const pieces = (etat.maison && etat.maison.pieces) || []
+  if (!zone && pieces.length === 1) zone = pieces[0].cle
+  emb.poste = posteVide(zone)
+  emb.zoneImposee = Boolean(zone)
+  emb.index = 0
+  emb.relance = false
+  poserEmbauche()
+}
+
+function quitterEmbauche() {
+  emb.poste = null
+  maison(etat.maison)
+}
+
+function poserEmbauche(humeur = 'note', reproche = '') {
+  const liste = etapesEmbauche()
+  if (emb.index >= liste.length) return apercuEmbauche()
+  const q = liste[emb.index]
+  const p = emb.poste
+  vider()
+  S.humeur(humeur)
+
+  $('progression').hidden = false
+  $('progression-texte').textContent = `Embauche · question ${emb.index + 1} sur ${liste.length}`
+  $('progression-remplie').style.width = `${Math.round(emb.index / liste.length * 100)}%`
+
+  const viserZone = cle => {
+    if (cle) { S.clawdVers(cle); S.vue('piece', cle) }
+    else { S.clawdVers('bureau'); S.vue('ensemble') }
+  }
+  viserZone(p.zone)
+
+  dire(reproche || q.clawd.replace('{zone}', nomZone(p.zone)))
+  preciser(reproche ? '' : q.aide)
+
+  if (q.type === 'texte') champTexte(q, p[q.cle], () => suivantEmbauche(q))
+  else if (q.type === 'choix') choixUnique(q, p, q.cle === 'zone' ? viserZone : null)
+  else if (q.type === 'cases') casesACocher(q, p)
+
+  bouton('Annuler', quitterEmbauche, 'discret')
+  bouton('Suivant', () => suivantEmbauche(q), 'principal')
+  montrerPanneau()
+}
+
+function suivantEmbauche(q) {
+  const p = emb.poste
+  // Une seule relance par question, puis on accepte : Clawd conseille, il ne bloque pas.
+  const relancer = texte => { emb.relance = true; poserEmbauche('sourcil', texte) }
+
+  if (q.type === 'texte') {
+    p[q.cle] = ($('champ').value || '').trim()
+    if (!p[q.cle]) {
+      return poserEmbauche('sourcil', q.cle === 'nom' ? 'Donne-lui un nom, même provisoire.' : 'Écris quelques mots, même imparfaits.')
+    }
+    if (!emb.relance && q.verbe && !EMB.commenceParVerbe(p[q.cle])) return relancer(q.objectionVerbe)
+    if (!emb.relance && q.exigeante && EMB.estFloue(p[q.cle])) return relancer(q.objection)
+  }
+  if (q.type === 'choix') {
+    if (!p[q.cle]) return poserEmbauche('sourcil', 'Choisis une réponse.')
+    if (!emb.relance && q.cle === 'frequence' && p.frequence === 'rare') {
+      return relancer('Honnêtement, pour une tâche rare, un agent se rentabilise peu. Tu peux continuer quand même : c\'est toi qui décides.')
+    }
+  }
+  if (q.type === 'cases') {
+    if (!q.facultatif && !p[q.cle].length) return poserEmbauche('sourcil', 'Coche au moins « Lire mes fichiers ».')
+    if (q.cleAutre && p[q.cle].includes('autre') && !p[q.cleAutre].trim()) {
+      return poserEmbauche('sourcil', 'Tu as coché « Autre » : dis-moi quoi.')
+    }
+  }
+  emb.relance = false
+  emb.index += 1
+  poserEmbauche()
+}
+
+const libelle = (liste, cle) => (liste.find(([c]) => c === cle) || [, ''])[1]
+
+/** La fiche de poste, en français clair (le fichier brut est dans « Voir le fichier »). */
+function ficheLisible(p) {
+  const interdits = p.interdits.filter(i => i !== 'autre').map(i => libelle(EMB.INTERDITS, i))
+  if (p.interditAutre) interdits.push(p.interditAutre)
+  const lignes = [
+    ['Mission', p.mission],
+    ['Pourquoi', `${p.repetition} (${libelle(EMB.FREQUENCES, p.frequence).toLowerCase()})`],
+    ['Ne fait jamais', interdits.length ? interdits.join(' · ') : '(rien de précisé)'],
+    ['Bien fait quand', p.critere],
+    ...(p.executant && p.executant !== 'claude' ? [
+      ['Qui travaille', `${libelle(EMB.EXECUTANTS, p.executant)}, sur son propre quota`],
+      ['Côté Claude', 'Haiku : rédige la consigne, lance la passerelle, revérifie le résultat'],
+    ] : [
+      ['Cerveau', p.niveau === 'reflechir' ? 'Sonnet : réfléchi, plus coûteux en tokens' : 'Haiku : rapide et économe en tokens'],
+      ['Accès', p.acces.map(a => libelle(EMB.ACCES, a)).join(' · ')],
+    ]),
+  ]
+  const dl = document.createElement('dl')
+  dl.className = 'fiche'
+  for (const [titre, valeur] of lignes) {
+    const dt = document.createElement('dt'); dt.textContent = titre
+    const dd = document.createElement('dd'); dd.textContent = valeur
+    dl.append(dt, dd)
+  }
+  return dl
+}
+
+async function apercuEmbauche() {
+  vider()
+  const p = emb.poste
+  const r = await window.openspace.apercuAgent(p)
+  if (!r.ok) {
+    S.humeur('sourcil')
+    dire(r.raison === 'passerelle' ? `Je ne trouve plus ${libelle(EMB.EXECUTANTS, p.executant)} parmi tes IA activées.` : 'Oups, je ne retrouve plus cette zone.')
+    bouton('Retour', quitterEmbauche, 'principal')
+    return montrerPanneau()
+  }
+  if (r.existe) {
+    emb.index = etapesEmbauche().findIndex(q => q.cle === 'nom')
+    return poserEmbauche('sourcil', `Quelqu'un s'appelle déjà « ${p.nom} » dans cette zone. Trouve-lui un autre nom.`)
+  }
+  S.clawdVers(p.zone)
+  S.vue('piece', p.zone)
+  S.humeur('content')
+  dire(`Voilà la fiche de poste de ${p.nom}. On l'embauche ?`)
+  zone.append(ficheLisible(p))
+
+  const details = document.createElement('details')
+  const resume = document.createElement('summary')
+  resume.textContent = 'Voir le fichier'
+  const chemin = document.createElement('code'); chemin.textContent = r.chemin
+  const contenu = document.createElement('pre'); contenu.textContent = r.contenu
+  const bloc = document.createElement('div'); bloc.className = 'fichier'; bloc.append(chemin, contenu)
+  details.append(resume, bloc)
+  details.addEventListener('toggle', ajusterCadrage)
+  zone.append(details)
+
+  bouton('Annuler', quitterEmbauche, 'discret')
+  bouton('Modifier', () => { emb.index = emb.zoneImposee ? 0 : 1; poserEmbauche() }, 'discret')
+  const go = bouton('Embaucher', async () => {
+    go.disabled = true
+    const res = await window.openspace.embaucher(p)
+    if (res.ok) return bienvenue(res)
+    if (res.raison === 'passerelle') {
+      S.humeur('sourcil')
+      dire(`Je ne trouve plus ${libelle(EMB.EXECUTANTS, p.executant)} parmi tes IA activées.`)
+      go.disabled = false
+      return
+    }
+    if (res.raison === 'existe') {
+      emb.index = etapesEmbauche().findIndex(q => q.cle === 'nom')
+      return poserEmbauche('sourcil', `Quelqu'un s'appelle déjà « ${p.nom} » dans cette zone. Trouve-lui un autre nom.`)
+    }
+    S.humeur('sourcil')
+    dire('Oups, je n\'ai pas réussi à écrire sa fiche.')
+    preciser(res.erreur || '')
+    go.disabled = false
+  }, 'principal')
+  montrerPanneau()
+}
+
+function bienvenue(res) {
+  vider()
+  emb.poste = null
+  etat.equipe = res.equipe
+  S.definirEquipe(res.equipe, res.nom)
+  S.humeur('joie')
+  S.feter()
+  dire(`Bienvenue à ${res.nom} ! Il prendra son poste la prochaine fois que tu ouvriras Claude.`)
+  preciser(`Sa fiche : ${res.chemin}`)
+  bouton('Voir mon dossier', () => window.openspace.ouvrirDossier(), 'discret')
+  bouton('Retour à l\'open space', () => maison(etat.maison), 'principal')
+  montrerPanneau()
+}
+
+// ---------------------------------------------------------------------------
+//  Démarrage
+// ---------------------------------------------------------------------------
+
+async function demarrer() {
+  S.demarrer($('scene'), $('etiquettes'))
+
+  // Claude Code n'est pas nécessaire pour l'accueil (zéro jeton), mais il le
+  // sera pour la suite : on prévient tout de suite s'il manque.
+  window.claude.verifier().then(r => {
+    if (!r.ok) {
+      $('bandeau').hidden = false
+      $('bandeau').textContent =
+        'Claude Code n\'est pas installé sur ce PC : l\'accueil marche, mais Clawd en aura besoin ensuite.'
+    }
+  })
+
+  const { etat: sauve, equipe, passerelles, iaNouvelles } = await window.openspace.etat()
+  etat.passerelles = passerelles || []
+  etat.iaNouvelles = iaNouvelles || []
+  if (sauve) maison(sauve, equipe || [])
+  else eclosion()
+}
+
+demarrer()
