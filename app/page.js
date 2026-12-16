@@ -565,7 +565,7 @@ function maison(sauve, equipe = etat.equipe) {
     const tour = bouton('Faire le tour', () => tourOpenSpace(obs), 'discret')
     actions.prepend(tour)
   }).catch(() => {})
-  if (equipe.length) bouton(equipe.some(c => !c.ia || c.ia === 'claude') ? 'Confier une tâche' : 'Mon équipe', () => choisirCollegue(), 'principal')
+  if (equipe.length) bouton(equipe.some(peutTravailler) ? 'Confier une tâche' : 'Mon équipe', () => choisirCollegue(), 'principal')
   if (zones) bouton('Embaucher un collègue', () => embaucher(), equipe.length ? 'discret' : 'principal')
   montrerPanneau()
 }
@@ -832,7 +832,7 @@ function bienvenue(res) {
   bouton('Retour à l\'open space', () => maison(etat.maison), 'discret')
   const fichier = (String(res.chemin || '').match(/([^\\/]+)\.md$/) || [])[1]
   const nouveau = (res.equipe || []).find(c => c.fichier === fichier)
-  if (nouveau && (!nouveau.ia || nouveau.ia === 'claude')) {
+  if (nouveau && peutTravailler(nouveau)) {
     bouton('Lui confier une première tâche', () => ficheCollegue(nouveau.zone, nouveau.fichier), 'principal')
   } else {
     bouton('Retour', () => maison(etat.maison), 'principal')
@@ -847,6 +847,11 @@ function bienvenue(res) {
 // ---------------------------------------------------------------------------
 
 const tache = { enCours: false, brouillon: '' }
+// Les collègues passerelle : Claude (Haiku) pilote, l'autre IA travaille sur le compte de l'utilisateur.
+const NOM_IA = { antigravity: 'Antigravity', codex: 'Codex' }
+const COMPTE_IA = { antigravity: 'ton compte Google', codex: 'ton compte OpenAI' }
+const parClaudeSeul = c => !c.ia || c.ia === 'claude'
+const peutTravailler = c => parClaudeSeul(c) || etat.passerelles.includes(c.ia)
 const NOM_MODELE = { haiku: 'Haiku (rapide, économe)', sonnet: 'Sonnet (réfléchi, plus cher)' }
 const nombre = n => Math.round(n).toLocaleString('fr-FR')
 const dollars = n => n < 0.0001 ? 'moins de 0,0001 $' : '≈ ' + n.toLocaleString('fr-FR', { maximumSignificantDigits: 2 }) + ' $'
@@ -881,10 +886,10 @@ function choisirCollegue(zoneVoulue) {
     ligne.className = 'ia-ligne'
     const nom = document.createElement('strong'); nom.textContent = c.nom
     const detail = document.createElement('span'); detail.className = 'ia-statut'
-    const parClaude = !c.ia || c.ia === 'claude'
+    const parClaude = peutTravailler(c)
     detail.textContent = parClaude
-      ? `${nomZone(c.zone)} · ${c.mission || 'sans mission écrite'}`
-      : 'Travaille avec une autre IA : les tâches arrivent bientôt ici.'
+      ? `${nomZone(c.zone)} · ${c.mission || 'sans mission écrite'}${parClaudeSeul(c) ? '' : ' · avec ' + (NOM_IA[c.ia] || c.ia)}`
+      : `Travaille avec ${NOM_IA[c.ia] || c.ia}, qui n'est pas activée : va dans « Mes IA ».`
     const boutons = document.createElement('span')
     const b = document.createElement('button')
     b.type = 'button'; b.className = 'bouton' + (parClaude ? ' principal' : '')
@@ -908,13 +913,25 @@ async function ficheCollegue(zoneCle, fichier, reproche = '', labo = false) {
   S.humeur(reproche ? 'sourcil' : 'note')
   dire(reproche || (labo ? `Écris une demande typique pour ${c.nom}, puis « Comparer Haiku et Sonnet ».` : `Qu'est-ce que tu confies à ${c.nom} ?`))
 
-  const lignes = [
-    ['Sa mission', c.mission || '(non précisée)'],
-    ['Cerveau', NOM_MODELE[c.modele]],
-    ['Fichiers', c.ecrit ? 'peut créer des fichiers, seulement dans le dossier du chantier' : 'lecture seule'],
-  ]
+  const autreIA = parClaudeSeul(c) ? '' : (NOM_IA[c.ia] || c.ia)
+  if (autreIA && !c.actif) { // son IA n'est plus là, ou plus activée
+    S.humeur('sourcil')
+    dire(`${c.nom} travaille avec ${autreIA}, qui n'est pas activée sur ce PC.`)
+    bouton('Retour', () => maison(etat.maison), 'discret')
+    bouton('Sa fiche', () => ecranFiche(zoneCle, fichier), 'discret')
+    bouton('Mes IA', mesIA, 'principal')
+    return montrerPanneau()
+  }
+  const lignes = [['Sa mission', c.mission || '(non précisée)']]
+  if (autreIA) {
+    lignes.push(['Travaille avec', `${autreIA}, sur ${COMPTE_IA[c.ia] || 'ton compte'}`])
+    lignes.push(['Pilote', 'Claude (Haiku) rédige la consigne, lance ' + autreIA + ', puis vérifie'])
+  } else {
+    lignes.push(['Cerveau', NOM_MODELE[c.modele]])
+    lignes.push(['Fichiers', c.ecrit ? 'peut créer des fichiers, seulement dans le dossier du chantier' : 'lecture seule'])
+  }
   if (c.cumul.taches) {
-    lignes.push(['Déjà fait', `${c.cumul.taches} tâche${c.cumul.taches > 1 ? 's' : ''} · ${nombre(c.cumul.jetons)} tokens · 👍 ${c.cumul.bien} · 👎 ${c.cumul.pasbien}`])
+    lignes.push(['Déjà fait', `${c.cumul.taches} tâche${c.cumul.taches > 1 ? 's' : ''} · ${nombre(c.cumul.jetons)} tokens${c.cumul.autreJetons ? ` + ${nombre(c.cumul.autreJetons)} ${autreIA}` : ''} · 👍 ${c.cumul.bien} · 👎 ${c.cumul.pasbien}`])
   }
   zone.append(ficheDl(lignes))
 
@@ -923,7 +940,10 @@ async function ficheCollegue(zoneCle, fichier, reproche = '', labo = false) {
   champ.placeholder = 'Ex. : Résume le chapitre 3 de mon cours de réseau en 10 lignes, dans un fichier resume.md'
   champ.value = tache.brouillon
   zone.append(champ)
-  preciser(`Dis-lui quoi faire, sur quoi, et ce que tu attends. Plafond : ${c.plafond.toLocaleString('fr-FR', { minimumFractionDigits: 2 })} $ au prix API, ${quiPaie()}.`)
+  const plafond = `${c.plafond.toLocaleString('fr-FR', { minimumFractionDigits: 2 })} $ au prix API, ${quiPaie()}`
+  preciser(autreIA
+    ? `Dis-lui quoi faire, sur quoi, et ce que tu attends. Plafond pour Claude, qui pilote : ${plafond}. ${autreIA} travaille sur ${COMPTE_IA[c.ia] || 'ton compte'}.`
+    : `Dis-lui quoi faire, sur quoi, et ce que tu attends. Plafond : ${plafond}.`)
 
   bouton('Retour', () => { tache.brouillon = ''; maison(etat.maison) }, 'discret')
   bouton('Sa fiche', () => { tache.brouillon = champ.value; ecranFiche(zoneCle, fichier) }, 'discret')
@@ -937,7 +957,7 @@ async function ficheCollegue(zoneCle, fichier, reproche = '', labo = false) {
       : `Écris d'abord ce que tu demandes à ${c.nom}.`, labo)
     return ''
   }
-  bouton('Comparer Haiku et Sonnet', () => { const t = verifiee(); if (t) ecranLabo(c, t) }, labo ? 'principal' : 'discret')
+  if (!autreIA) bouton('Comparer Haiku et Sonnet', () => { const t = verifiee(); if (t) ecranLabo(c, t) }, labo ? 'principal' : 'discret')
   bouton('Lancer', () => { const t = verifiee(); if (t) lancerTache(c, t) }, labo ? 'discret' : 'principal')
   montrerPanneau()
   champ.focus()
@@ -973,7 +993,7 @@ const ECHECS = {
   absent: () => 'Je ne trouve plus Claude Code. On le relie ?',
   occupe: () => 'Un collègue travaille déjà : une tâche à la fois.',
   floue: c => `C'est un peu flou pour ${c.nom}.`,
-  passerelle: () => 'Les collègues qui travaillent avec une autre IA arrivent bientôt ici.',
+  passerelle: () => 'Son autre IA n\'est plus activée sur ce PC : va voir « Mes IA ».',
 }
 const raisonEchec = (r, c) => (ECHECS[r.raison] || (() => `Oups, ${c.nom} n'a pas pu finir.`))(c)
 
@@ -1001,7 +1021,15 @@ function bilanTache(c, r, texte = '') {
   }
   const lignes = []
   if (r.fichiers && r.fichiers.length) lignes.push(['Fichiers', r.fichiers.join(', ')])
-  lignes.push(['Tokens', `${nombre(r.jetons)} avec ${r.plan ? r.plan.modele === 'sonnet' ? 'Sonnet' : 'Haiku' : 'Claude'}`])
+  const ia = r.plan && r.plan.ia && r.plan.ia !== 'claude' ? r.plan.ia : ''
+  if (ia) {
+    lignes.push(['Claude (pilote)', `${nombre(r.jetons)} tokens avec Haiku`])
+    lignes.push([NOM_IA[ia] || ia, r.autre
+      ? `${nombre(r.autre.jetons)} tokens en ${r.autre.appels} appel${r.autre.appels > 1 ? 's' : ''}, sur ${COMPTE_IA[ia] || 'ton compte'} (prix non communiqué)`
+      : `consommation non affichée par ${NOM_IA[ia] || ia}`])
+  } else {
+    lignes.push(['Tokens', `${nombre(r.jetons)} avec ${r.plan ? r.plan.modele === 'sonnet' ? 'Sonnet' : 'Haiku' : 'Claude'}`])
+  }
   lignes.push(['Prix API', `${dollars(r.coutUSD)}, ${quiPaie()}`])
   lignes.push(['Durée', `${Math.max(1, Math.round(r.duree / 1000))} s · ${r.tours} étape${r.tours > 1 ? 's' : ''}`])
   if (r.refus && r.refus.length) lignes.push(['Interdit par sa fiche', `il a voulu utiliser ${r.refus.join(', ')} : refusé`])
@@ -1331,8 +1359,8 @@ async function mesDepenses() {
   for (const c of d.equipe) {
     const k = c.cumul
     lignes.push([c.nom, k.taches
-      ? `${k.taches} tâche${k.taches > 1 ? 's' : ''} · ${nombre(k.jetons)} tokens · ${dollars(k.coutUSD)} · 👍 ${k.bien} · 👎 ${k.pasbien} · ${c.modele === 'sonnet' ? 'Sonnet' : 'Haiku'}`
-      : `aucune tâche pour l'instant · ${c.modele === 'sonnet' ? 'Sonnet' : 'Haiku'}`])
+      ? `${k.taches} tâche${k.taches > 1 ? 's' : ''} · ${nombre(k.jetons)} tokens · ${dollars(k.coutUSD)}${k.autreJetons ? ` + ${nombre(k.autreJetons)} tokens ${NOM_IA[c.ia] || c.ia}` : ''} · 👍 ${k.bien} · 👎 ${k.pasbien} · ${parClaudeSeul(c) ? (c.modele === 'sonnet' ? 'Sonnet' : 'Haiku') : 'avec ' + (NOM_IA[c.ia] || c.ia)}`
+      : `aucune tâche pour l'instant · ${parClaudeSeul(c) ? (c.modele === 'sonnet' ? 'Sonnet' : 'Haiku') : 'avec ' + (NOM_IA[c.ia] || c.ia)}`])
   }
   zone.append(ficheDl(lignes))
   for (const c of d.conseils) blocConseil(c)

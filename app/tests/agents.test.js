@@ -109,7 +109,7 @@ test('le collègue passerelle délègue par une seule commande, puis revérifie'
   const c = plan.contenu
   assert.match(c, /^tools: PowerShell, Read, Glob, Grep$/m)   // pas d'écriture ni de web côté Claude
   assert.match(c, /^model: haiku$/m)                         // Claude ne fait que rédiger et vérifier
-  assert.ok(c.includes('& "C:\\Outils\\Antigravity\\agy.ps1" new \'ta consigne\''))
+  assert.ok(c.includes('`agy.ps1 new \'ta consigne\'`'))
   assert.match(c, /Revérifie TOUJOURS/)
   assert.match(c, /<!-- openspace:ia=antigravity -->/)
 })
@@ -125,7 +125,8 @@ test('l\'équipe relue sait quelle IA fait le travail', () => {
 test('Antigravity par sa commande officielle : on lit le statut, pas seulement le code de sortie', () => {
   const officiel = { antigravity: { mode: 'officiel', chemin: 'C:\\AppData\\agy\\bin\\agy.exe', systeme: 'win32' } }
   const c = agents.planifier(dossierTemp(), ETAT, { ...POSTE, executant: 'antigravity' }, officiel).contenu
-  assert.ok(c.includes('& "C:\\AppData\\agy\\bin\\agy.exe" -p \'ta consigne\' --output-format json'))
+  assert.ok(c.includes('`agy -p \'ta consigne\' --output-format json`'))
+  assert.ok(!c.includes('C:\\AppData'), 'la fiche ne contient pas le chemin du PC')
   assert.match(c, /si `status` n'est pas `SUCCESS`/)
   assert.match(c, /agy login/)
   assert.match(c, /^tools: PowerShell, Read, Glob, Grep$/m)
@@ -134,7 +135,7 @@ test('Antigravity par sa commande officielle : on lit le statut, pas seulement l
 test('Codex : commande exec, lecture seule, repère ia=codex', () => {
   const codex = { codex: { mode: 'officiel', chemin: 'C:\\outils\\codex.exe', systeme: 'win32' } }
   const c = agents.planifier(dossierTemp(), ETAT, { ...POSTE, executant: 'codex' }, codex).contenu
-  assert.ok(c.includes('& "C:\\outils\\codex.exe" exec --skip-git-repo-check \'ta consigne\''))
+  assert.ok(c.includes('`codex exec --skip-git-repo-check \'ta consigne\'`'))
   assert.match(c, /LECTURE SEULE/)
   assert.match(c, /<!-- openspace:ia=codex -->/)
   // Codex installé mais pas accepté : refusé
@@ -145,7 +146,16 @@ test('sur Mac, le collègue passerelle utilise Bash (PowerShell n\'existe pas)',
   const mac = { antigravity: { mode: 'officiel', chemin: '/Users/sam/.local/bin/agy', systeme: 'darwin' } }
   const c = agents.planifier(dossierTemp(), ETAT, { ...POSTE, executant: 'antigravity' }, mac).contenu
   assert.match(c, /^tools: Bash, Read, Glob, Grep$/m)
-  assert.ok(c.includes('`"/Users/sam/.local/bin/agy" -p \'ta consigne\' --output-format json`'))
+  assert.ok(c.includes('`agy -p \'ta consigne\' --output-format json`'))
   assert.match(c, /commande Bash, et aucune autre/)
   assert.ok(!c.includes('PowerShell'))
+})
+
+test('la passerelle : sa commande par son nom, son dossier, et SEULEMENT ses règles', () => {
+  const w = agents.commandePasserelle('antigravity', { mode: 'officiel', chemin: 'C:\\AppData\\agy\\bin\\agy.exe', systeme: 'win32' })
+  assert.deepEqual(w, { nom: 'agy', dossier: path.dirname('C:\\AppData\\agy\\bin\\agy.exe'), regles: ['PowerShell(agy -p *)'] })
+  const m = agents.commandePasserelle('antigravity', { mode: 'officiel', chemin: '/Users/sam/.local/bin/agy', systeme: 'darwin' })
+  assert.deepEqual(m.regles, ['Bash(agy -p *)'])
+  assert.deepEqual(agents.commandePasserelle('codex', { mode: 'officiel', chemin: 'C:\\o\\codex.exe', systeme: 'win32' }).regles, ['PowerShell(codex exec *)'])
+  assert.deepEqual(agents.commandePasserelle('antigravity', { mode: 'perso', chemin: 'C:\\o\\agy.ps1', systeme: 'win32' }).regles, ['PowerShell(agy.ps1 new *)', 'PowerShell(agy.ps1 send *)'])
 })

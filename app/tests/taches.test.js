@@ -109,3 +109,44 @@ test('le carnet : chaque tâche notée, l\'avis 👍/👎, le cumul par collègu
   assert.deepEqual([c.taches, c.jetons, c.bien, c.pasbien], [2, 4000, 1, 0])
   assert.equal(T.cumul(T.lireCarnet(racine), 'etudes', 'autre').taches, 0)
 })
+
+test('passerelle : seulement si son IA est activée ; elle ne lance QUE sa commande', () => {
+  const racine = dossierTemp()
+  const info = { antigravity: { mode: 'officiel', chemin: 'C:\\o\\agy\\agy.exe', systeme: 'win32' } }
+  const r = T.preparer(racine, ETAT, EQUIPE, { zone: 'etudes', fichier: 'schemix', demande: DEMANDE }, info)
+  assert.equal(r.ok, true)
+  assert.deepEqual([r.plan.ia, r.plan.modele, r.plan.ecrit], ['antigravity', 'haiku', false])
+  const a = T.argsDe(r.plan)
+  assert.equal(a[a.indexOf('--output-format') + 1], 'stream-json')
+  assert.ok(a.includes('--verbose'))
+  assert.deepEqual(a.slice(a.indexOf('--allowedTools') + 1), ['PowerShell(agy -p *)'])
+  assert.equal(a[a.indexOf('--permission-mode') + 1], 'default')
+  assert.ok(!T.argsDe({ fichier: 'x', plafond: 0.1 }).includes('--allowedTools'), 'un collègue Claude n\'a aucune commande autorisée')
+})
+
+test('passerelle : son dossier passe en tête du PATH du collègue', async () => {
+  let env
+  const faux = (exe, args, o) => {
+    env = o.env
+    const e = new EventEmitter(); e.stdout = new EventEmitter(); e.stderr = new EventEmitter()
+    e.stdin = { end: () => setImmediate(() => e.emit('close', 0)) }; e.kill = () => {}
+    return e
+  }
+  await T.lancer('/x/claude', { fichier: 'schemix', plafond: 0.1, dossier: '/c', passerelle: { nom: 'agy', dossier: '/opt/agy', regles: [] } }, DEMANDE, { lancerProcessus: faux })
+  const cle = Object.keys(env).find(k => k.toUpperCase() === 'PATH')
+  assert.ok(env[cle].startsWith('/opt/agy' + path.delimiter))
+})
+
+test('le flux d\'une passerelle : le bilan de Claude ET ce qu\'a consommé l\'autre IA', () => {
+  const lignes = [
+    { type: 'system', subtype: 'init' },
+    { type: 'user', message: { content: [{ type: 'tool_result', content: '{"status":"SUCCESS","response":"Bonjour","usage":{"input_tokens":10336,"total_tokens":10367}}' }] } },
+    { type: 'user', message: { content: [{ type: 'tool_result', content: [{ type: 'text', text: '{"usage":{"total_tokens":633}}' }] }] } },
+    { type: 'result', result: 'Fait.', is_error: false, total_cost_usd: 0.0016, num_turns: 3, duration_ms: 9000, usage: { input_tokens: 5, cache_creation_input_tokens: 900, cache_read_input_tokens: 3000, output_tokens: 95 } },
+  ]
+  const r = T.lireResultat({ sortie: lignes.map(l => JSON.stringify(l)).join('\n') })
+  assert.deepEqual([r.ok, r.texte, r.jetons, r.coutUSD], [true, 'Fait.', 4000, 0.0016])
+  assert.deepEqual(r.autre, { jetons: 11000, appels: 2 })
+  assert.equal(T.usageAutreIA([{ type: 'user', message: { content: [{ type: 'tool_result', content: 'codex… tokens used 1 234' }] } }]).jetons, 1234)
+  assert.equal(T.lireResultat({ sortie: JSON.stringify({ result: 'x', usage: {} }) }).autre, null)
+})

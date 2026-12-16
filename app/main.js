@@ -252,13 +252,15 @@ ipcMain.handle('openspace:ouvrirDossier', () => shell.openPath(racine()))
 
 const textes = v => typeof v === 'string' ? v : ''
 
-ipcMain.handle('openspace:collegue', (_e, zone, fichier) => {
+ipcMain.handle('openspace:collegue', async (_e, zone, fichier) => {
   const etat = arbo.lireEtat(racine())
   const c = agents.lireEquipe(racine(), etat).find(x => x.zone === textes(zone) && x.fichier === textes(fichier))
   if (!c) return null
   const modele = c.modele === 'sonnet' ? 'sonnet' : 'haiku'
   return {
     zone: c.zone, fichier: c.fichier, nom: c.nom, mission: c.mission, modele, ecrit: c.ecrit, ia: c.ia,
+    // un collègue passerelle ne travaille que si son IA est sur le PC ET activée
+    actif: c.ia === 'claude' || Boolean((await passerelles())[c.ia]),
     plafond: taches.PLAFOND[modele], cumul: taches.cumul(taches.lireCarnet(racine()), c.zone, c.fichier),
   }
 })
@@ -269,19 +271,24 @@ ipcMain.handle('openspace:confierTache', async (_e, demande) => {
   const d = demande && typeof demande === 'object' ? demande : {}
   const etat = arbo.lireEtat(racine())
   const prep = taches.preparer(racine(), etat, agents.lireEquipe(racine(), etat),
-    { zone: textes(d.zone), fichier: textes(d.fichier), demande: textes(d.demande) })
+    { zone: textes(d.zone), fichier: textes(d.fichier), demande: textes(d.demande) }, await passerelles())
   if (!prep.ok) return prep
   await etatClaude()
   if (!cheminClaude) return { ok: false, raison: 'absent' }
   tacheEnCours = true
   try {
+    if (prep.plan.passerelle) { // une ancienne fiche appelait l'IA par son chemin : on la met à jour (ancienne version gardée)
+      const t = fiches.trouver(racine(), etat, prep.plan.zone, prep.plan.fichier)
+      const nouveau = t.ok && fiches.migrerPasserelle(t.texte)
+      if (nouveau) fiches.remplacer(racine(), t, nouveau)
+    }
     const avant = taches.photo(prep.plan.dossier)
     const r = taches.lireResultat(await taches.lancer(cheminClaude, prep.plan, prep.demande))
     const fichiers = taches.changements(avant, taches.photo(prep.plan.dossier)).slice(0, 30)
     const id = taches.noterDansCarnet(racine(), prep.plan, prep.demande, r)
     const carnet = taches.lireCarnet(racine())
     return {
-      ...r, id, fichiers, plan: { nom: prep.plan.nom, modele: prep.plan.modele, plafond: prep.plan.plafond },
+      ...r, id, fichiers, plan: { nom: prep.plan.nom, modele: prep.plan.modele, plafond: prep.plan.plafond, ia: prep.plan.ia },
       habitude: couts.habitude(carnet, prep.plan.zone, prep.plan.fichier, id, r.jetons),
       conseils: couts.conseils(carnet, equipeActuelle()),
     }

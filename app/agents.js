@@ -117,16 +117,35 @@ const terminal = systeme => TERMINAUX[systeme === 'win32' ? 'win32' : 'autre']
 const outilsPasserelle = systeme => [terminal(systeme).outil, 'Read', 'Glob', 'Grep']
 
 const NOM_IA = { antigravity: 'Antigravity', codex: 'Codex' }
+// Sans elle, il répond « c'est fait et vérifié » sans montrer le résultat (vu le 2026-12-16).
+const REGLE_RENDU = '- Dans ta réponse finale, donne le résultat LUI-MÊME (le texte rendu, ou la liste des fichiers créés), pas seulement que c\'est fait.'
 
 /**
  * Comment déléguer, selon l'IA et la porte trouvée sur le PC.
  * info = { mode: 'officiel' | 'perso', chemin } — fourni par le processus
  * principal, jamais par la page.
  */
+/**
+ * La commande d'une passerelle, PAR SON NOM (jamais par son chemin) : OpenSpace
+ * ajoute son dossier au PATH du collègue, et Claude Code n'autorise QUE ces
+ * commandes-là (vérifié le 2026-12-16 : une règle sur un chemin entre
+ * guillemets avec « & » ne marche pas, « PowerShell(agy -p *) » si).
+ * Bonus : la fiche ne contient plus le chemin du PC, elle marche ailleurs.
+ */
+function commandePasserelle(cle, info) {
+  const outil = terminal(info.systeme || process.platform).outil
+  const perso = cle === 'antigravity' && info.mode === 'perso'
+  const nom = perso ? path.basename(info.chemin) : cle === 'antigravity' ? 'agy' : cle
+  const motifs = perso ? [nom + ' new *', nom + ' send *']
+    : cle === 'antigravity' ? [nom + ' -p *']
+    : cle === 'codex' ? [nom + ' exec *'] : []
+  return { nom, dossier: path.dirname(info.chemin), regles: motifs.map(m => `${outil}(${m})`) }
+}
+
 function sectionPasserelle(cle, info) {
   const ia = NOM_IA[cle] || cle
   const t = terminal(info.systeme || process.platform)
-  const x = t.lancer(info.chemin)
+  const x = commandePasserelle(cle, info).nom
   const REGLE_APOSTROPHES = t.regle
   const debut = [
     `## Comment tu travailles : tu délègues à ${ia}`,
@@ -135,6 +154,7 @@ function sectionPasserelle(cle, info) {
   ]
   const fin = [
     `- Revérifie TOUJOURS ce que ${ia} rend (ouvre le fichier, relis-le, contrôle le critère) avant de dire que c'est fait.`,
+    REGLE_RENDU,
     `- N'utilise jamais ${t.outil} pour autre chose que les commandes ci-dessus.`,
     '',
   ]
@@ -281,5 +301,5 @@ function lireEquipe(racine, etat) {
 
 module.exports = {
   normaliser, slug, outilsDe, planifier, embaucher, lireEquipe, contenu,
-  ligne, yaml, DOSSIER_AGENTS, PHRASE_INTERDIT, REPERE_NOM,
+  ligne, yaml, DOSSIER_AGENTS, PHRASE_INTERDIT, REPERE_NOM, commandePasserelle, NOM_IA, REGLE_RENDU,
 }

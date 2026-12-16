@@ -17,6 +17,7 @@ const path = require('node:path')
 const { spawn } = require('node:child_process')
 const { dansRacine } = require('./arborescence')
 const E = require('./embauche-donnees')
+const A = require('./agents')
 
 // Plafond par tâche, en dollars au prix API (≈ ce qu'un utilisateur API paierait)
 const PLAFOND = { haiku: 0.10, sonnet: 0.50 }
@@ -43,21 +44,24 @@ function verifierDemande(demande) {
  * Le plan d'une tâche : quel collègue, dans quel dossier, avec quel plafond.
  * `equipe` vient de agents.lireEquipe (relue sur le disque, jamais de la page).
  */
-function preparer(racine, etat, equipe, { zone, fichier, demande } = {}) {
+function preparer(racine, etat, equipe, { zone, fichier, demande } = {}, passerelles = {}) {
   const c = (equipe || []).find(x => x.zone === zone && x.fichier === fichier)
   if (!c) return { ok: false, raison: 'collegue' }
-  if (c.ia && c.ia !== 'claude') return { ok: false, raison: 'passerelle' }
+  const ia = c.ia || 'claude'
+  // un collègue passerelle : seulement si son IA est sur le PC ET activée (« Mes IA »)
+  if (ia !== 'claude' && !passerelles[ia]) return { ok: false, raison: 'passerelle' }
   const piece = (etat && etat.pieces || []).find(p => p.cle === zone)
   if (!piece) return { ok: false, raison: 'collegue' }
   const d = verifierDemande(demande)
   if (!d.ok) return d
-  const modele = c.modele === 'sonnet' ? 'sonnet' : 'haiku'
+  const modele = ia === 'claude' && c.modele === 'sonnet' ? 'sonnet' : 'haiku'
   return {
     ok: true,
     plan: {
-      zone, fichier: c.fichier, nom: c.nom, modele,
-      plafond: PLAFOND[modele], ecrit: Boolean(c.ecrit),
+      zone, fichier: c.fichier, nom: c.nom, modele, ia,
+      plafond: PLAFOND[modele], ecrit: ia === 'claude' && Boolean(c.ecrit),
       dossier: dansRacine(racine, piece.dossier),
+      ...(ia !== 'claude' ? { passerelle: A.commandePasserelle(ia, passerelles[ia]) } : {}),
     },
     demande: d.texte,
   }
@@ -65,9 +69,11 @@ function preparer(racine, etat, equipe, { zone, fichier, demande } = {}) {
 
 /** Les options de `claude`. Le collègue n'écrit que dans le dossier de son chantier. */
 function argsDe(plan) {
+  const p = plan.passerelle
   return [
     '-p', '--agent', plan.fichier,
-    '--output-format', 'json',
+    // une passerelle : le flux complet, pour lire ce que l'autre IA a consommé
+    ...(p ? ['--output-format', 'stream-json', '--verbose'] : ['--output-format', 'json']),
     '--max-budget-usd', String(plan.plafond),
     '--strict-mcp-config',          // sans les serveurs MCP de l'utilisateur (des dizaines de milliers de tokens)
     '--no-session-persistence',
@@ -77,6 +83,8 @@ function argsDe(plan) {
     // et comme personne ne peut répondre, toute action risquée est refusée.
     '--permission-mode', plan.ecrit ? 'acceptEdits' : 'default',
     ...(plan.modeleForce ? ['--model', plan.modeleForce] : []), // le labo compare Haiku et Sonnet
+    // une passerelle n'a le droit de lancer QUE sa commande (« agy -p … »), rien d'autre
+    ...(p && p.regles.length ? ['--allowedTools', ...p.regles] : []),
   ]
 }
 
@@ -111,7 +119,12 @@ function changements(avant, apres) {
 function lancer(cheminClaude, plan, demande, { lancerProcessus = spawn, delai = DELAI_MAX } = {}) {
   return new Promise(resolve => {
     const debut = Date.now()
-    const enfant = lancerProcessus(cheminClaude, argsDe(plan), { windowsHide: true, cwd: plan.dossier })
+    const env = { ...process.env }
+    if (plan.passerelle) { // l'autre IA, trouvée par son nom : son dossier passe en tête du PATH
+      const cle = Object.keys(env).find(k => k.toUpperCase() === 'PATH') || 'PATH'
+      env[cle] = plan.passerelle.dossier + path.delimiter + (env[cle] || '')
+    }
+    const enfant = lancerProcessus(cheminClaude, argsDe(plan), { windowsHide: true, cwd: plan.dossier, env })
     let sortie = '', erreurs = '', fini = false
     const terminer = r => { if (!fini) { fini = true; clearTimeout(minuterie); resolve({ ...r, duree: Date.now() - debut }) } }
     const minuterie = setTimeout(() => { enfant.kill(); terminer({ code: -1, sortie, erreurs, arretee: true }) }, delai)
@@ -127,14 +140,43 @@ function lancer(cheminClaude, plan, demande, { lancerProcessus = spawn, delai = 
 //  Après : le bilan
 // ---------------------------------------------------------------------------
 
-/** Ce qu'on retient de la réponse JSON de Claude. */
+/** Le texte d'un résultat d'outil (chaîne, ou liste de blocs). */
+const texteOutil = c => typeof c === 'string' ? c
+  : Array.isArray(c) ? c.map(b => (b && typeof b.text === 'string') ? b.text : '').join('\n') : ''
+
+/**
+ * Ce que l'autre IA a consommé, lu dans ce que la commande a affiché :
+ * Antigravity rend « "usage":{…"total_tokens":N} » (vérifié le 2026-12-16),
+ * Codex affiche « tokens used N » (d'après sa doc, non vérifié ici).
+ */
+function usageAutreIA(evenements) {
+  let jetons = 0, appels = 0
+  for (const e of evenements) {
+    const contenu = e && e.type === 'user' && e.message && Array.isArray(e.message.content) ? e.message.content : []
+    for (const b of contenu) {
+      if (!b || b.type !== 'tool_result') continue
+      const s = texteOutil(b.content)
+      for (const m of s.matchAll(/"total_tokens"\s*:\s*(\d+)/g)) { jetons += Number(m[1]); appels++ }
+      const c = s.match(/tokens used[\s:]*(\d[\d\s,.]*)/i)
+      if (c) { jetons += Number(c[1].replace(/[^\d]/g, '')); appels++ }
+    }
+  }
+  return appels ? { jetons, appels } : null
+}
+
+/** Ce qu'on retient de la réponse de Claude (JSON, ou flux JSON pour une passerelle). */
 function lireResultat(brut) {
-  let j = null
-  try { j = JSON.parse(brut.sortie) } catch { /* pas du JSON */ }
+  let j = null, autre = null
+  try { j = JSON.parse(brut.sortie) } catch {
+    // le flux : une ligne JSON par événement ; le dernier « result » fait le bilan
+    const ev = String(brut.sortie || '').split(/\r?\n/).map(l => { try { return JSON.parse(l) } catch { return null } }).filter(Boolean)
+    j = [...ev].reverse().find(e => e.type === 'result') || null
+    autre = usageAutreIA(ev)
+  }
   if (!j) {
     return {
       ok: false, raison: brut.absent ? 'absent' : brut.arretee ? 'delai' : 'illisible',
-      texte: '', jetons: 0, lu: 0, ecrit: 0, relu: 0, coutUSD: 0, duree: brut.duree || 0, tours: 0, refus: [],
+      texte: '', jetons: 0, lu: 0, ecrit: 0, relu: 0, coutUSD: 0, duree: brut.duree || 0, tours: 0, refus: [], autre: null,
     }
   }
   const u = j.usage || {}
@@ -155,6 +197,7 @@ function lireResultat(brut) {
     duree: Number(j.duration_ms) || brut.duree || 0,
     tours: Number(j.num_turns) || 0,
     refus,
+    autre,
   }
 }
 
@@ -185,6 +228,7 @@ function noterDansCarnet(racine, plan, demande, r, date = new Date().toISOString
     demande: demande.slice(0, 200), ok: r.ok, jetons: r.jetons, lu: r.lu || 0, ecrit: r.ecrit || 0,
     relu: r.relu || 0, coutUSD: r.coutUSD, duree: r.duree, refus: r.refus.length, avis: '',
     ...(plan.labo ? { labo: true } : {}),
+    ...(plan.ia && plan.ia !== 'claude' ? { ia: plan.ia, autreJetons: r.autre ? r.autre.jetons : 0 } : {}),
   })
   ecrireCarnet(racine, carnet)
   return id
@@ -207,6 +251,7 @@ function cumul(carnet, zone, fichier) {
   return {
     taches: siennes.length,
     jetons: siennes.reduce((s, t) => s + (t.jetons || 0), 0),
+    autreJetons: siennes.reduce((s, t) => s + (t.autreJetons || 0), 0),
     coutUSD: siennes.reduce((s, t) => s + (t.coutUSD || 0), 0),
     bien: siennes.filter(t => t.avis === 'bien').length,
     pasbien: siennes.filter(t => t.avis === 'pasbien').length,
@@ -214,6 +259,6 @@ function cumul(carnet, zone, fichier) {
 }
 
 module.exports = {
-  PLAFOND, FICHIER_CARNET, verifierDemande, preparer, argsDe, photo, changements,
+  PLAFOND, FICHIER_CARNET, usageAutreIA, verifierDemande, preparer, argsDe, photo, changements,
   lancer, lireResultat, lireCarnet, noterDansCarnet, donnerAvis, cumul,
 }

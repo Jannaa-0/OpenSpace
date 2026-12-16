@@ -113,3 +113,22 @@ test('un collègue inconnu n\'est jamais trouvé', () => {
   assert.equal(F.trouver(racine, etat, 'etudes', '../redac').ok, false)
   assert.equal(F.trouver(racine, etat, 'travail', 'redac').ok, false)
 })
+
+test('une ancienne fiche passerelle (chemin du PC) est réécrite par le nom de la commande', () => {
+  const vieille = [
+    '---', 'name: gemix', 'tools: PowerShell, Read', 'model: haiku', '---', '',
+    '   `& "C:\\Users\\Sam\\AppData\\Local\\agy\\bin\\agy.exe" -p \'ta consigne\' --output-format json`',
+    '   `& "C:\\outils\\codex.exe" exec --skip-git-repo-check \'x\'`',
+    '   `"/Users/sam/.local/bin/agy" -p \'x\'`',
+    '- Revérifie TOUJOURS ce que Antigravity rend avant de dire que c\'est fait.',
+    '<!-- openspace:nom=Gémix -->', '<!-- openspace:ia=antigravity -->', '',
+  ].join('\n')
+  const n = F.migrerPasserelle(vieille)
+  assert.ok(n.includes("`agy -p 'ta consigne' --output-format json`"))
+  assert.ok(n.includes("`codex exec --skip-git-repo-check 'x'`"))
+  assert.ok(n.includes("`agy -p 'x'`"))
+  assert.ok(n.includes(A.REGLE_RENDU), 'il rendra le résultat lui-même')
+  assert.equal(F.migrerPasserelle(n), null, 'déjà à jour')
+  const { t } = bureau()
+  assert.equal(F.migrerPasserelle(t().texte), null, 'un collègue Claude n\'est pas touché')
+})

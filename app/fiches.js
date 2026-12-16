@@ -322,7 +322,20 @@ function reembaucher(racine, etat, zone, archive) {
   return { ok: true, fichier, nom: vue(texte).nom }
 }
 
+/**
+ * Une ancienne fiche passerelle appelait l'autre IA par son CHEMIN
+ * (`& "C:\...\agy.exe" -p`). Claude Code ne sait pas l'autoriser seule :
+ * on la réécrit PAR SON NOM (`agy -p`). Rend le nouveau texte, ou null.
+ */
+function migrerPasserelle(texte) {
+  if (vue(texte).ia === 'claude') return null
+  let nouveau = String(texte).replace(/(?:& )?"[^"\n]*[\\/](agy\.ps1|agy|codex)(?:\.exe|\.cmd)?"/g, (_, nom) => nom)
+  // et il rend le résultat lui-même, pas seulement « c'est fait »
+  if (!nouveau.includes(A.REGLE_RENDU)) nouveau = nouveau.replace(/^(- Revérifie TOUJOURS .*)$/m, (l) => l + '\n' + A.REGLE_RENDU)
+  return nouveau === texte ? null : nouveau
+}
+
 module.exports = {
-  MOTIFS, REGLE, DOSSIER_ANCIENS, lireSection, ecrireSection, lireEntete, ecrireEntete,
+  migrerPasserelle, MOTIFS, REGLE, DOSSIER_ANCIENS, lireSection, ecrireSection, lireEntete, ecrireEntete,
   vue, ecart, corriger, modifier, trouver, remplacer, annuler, renvoyer, reembaucher,
 }
