@@ -52,6 +52,7 @@ html, body {
   background: #fbe3d8; color: var(--acc-fonce);
   padding: 8px 16px; text-align: center; font-size: 13px; font-weight: 600;
   border-bottom: 2px solid var(--ligne);
+  cursor: pointer;
 }
 
 /* La bulle de Clawd : elle suit sa tête */
@@ -161,3 +162,13 @@ ul.fait { padding-left: 18px; font-size: 13px; }
 .ia-ligne strong { font-size: 15px; }
 .ia-ligne .ia-statut { grid-column: 1; font-size: 13px; color: #8a8072; }
 .ia-ligne > span:last-child { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 6px; }
+
+/* « Relier Claude Code » : trois vérifications */
+.verif { display: grid; grid-template-columns: 28px 120px 1fr; gap: 10px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--ligne); }
+.verif .signe { font-weight: 800; text-align: center; border-radius: 50%; width: 24px; height: 24px; line-height: 24px; }
+.verif.oui .signe { background: #d8ecd9; color: #2f6b3a; }
+.verif.non .signe { background: #f6d6cc; color: #9a3b22; }
+.verif.attention .signe { background: #f8e6b8; color: #8a5a00; }
+.verif.attente .signe { background: #ece6dc; color: #9a8f80; }
+.verif.attente { opacity: .6; }
+.verif .detail { font-size: 13px; color: #6f665a; }

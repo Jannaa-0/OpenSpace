@@ -3,6 +3,7 @@
 # les caches et les installeurs fabriqués restent sur le PC.
 /*
 !/.gitignore
+!/.gitattributes
 !/.github/
 !/README.md
 !/LISEZMOI-MAC.md

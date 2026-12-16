@@ -130,6 +130,128 @@ function progression(liste, index) {
 //  L'œuf
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+//  « Relier Claude Code » : sans lui, OpenSpace n'a pas lieu d'être.
+//  ① installé ② connecté ③ compte adapté — vérifiés sans dépenser un token.
+//  Installer et se connecter : une fenêtre visible, après un clic, avec les
+//  commandes officielles d'Anthropic. Revérification automatique.
+// ---------------------------------------------------------------------------
+
+const toutBon = c => Boolean(c && c.installe && c.connecte && c.adapte !== false)
+
+const NOM_OFFRE = { pro: 'Pro', max: 'Max', ultra: 'Ultra', team: 'Team', enterprise: 'Enterprise' }
+
+function lignesClaude(c) {
+  const attente = 'En attente de l\'étape précédente'
+  const compte = !c.connecte ? { etat: 'attente', titre: 'Compte adapté', detail: attente }
+    : c.adapte === false ? { etat: 'non', titre: 'Compte adapté', detail: 'L\'offre gratuite de Claude n\'inclut pas Claude Code : il faut un abonnement (Pro ou plus).' }
+    : c.cleApi ? { etat: 'attention', titre: 'Compte adapté', detail: 'Attention : une clé API est présente sur cet ordinateur. Claude Code l\'utilise en priorité, et elle est facturée à chaque usage, même si tu as un abonnement.' }
+    : { etat: 'oui', titre: 'Compte adapté', detail: NOM_OFFRE[c.abonnement] ? `Abonnement ${NOM_OFFRE[c.abonnement]}` : 'Compte reconnu' }
+  return [
+    c.installe ? { etat: 'oui', titre: 'Installé', detail: `Claude Code ${c.version}` }
+      : { etat: 'non', titre: 'Installé', detail: 'Pas encore installé sur cet ordinateur.' },
+    !c.installe ? { etat: 'attente', titre: 'Connecté', detail: attente }
+      : c.connecte ? { etat: 'oui', titre: 'Connecté', detail: 'Avec ton compte Claude' }
+      : { etat: 'non', titre: 'Connecté', detail: 'Pas encore connecté à ton compte Claude.' },
+    compte,
+  ]
+}
+
+const SIGNE = { oui: '✓', non: '✗', attention: '!', attente: '…' }
+
+function dessinerVerifs(c) {
+  zone.replaceChildren(...lignesClaude(c).map(l => {
+    const ligne = document.createElement('div')
+    ligne.className = 'verif ' + l.etat
+    const signe = document.createElement('span'); signe.className = 'signe'; signe.textContent = SIGNE[l.etat]
+    const titre = document.createElement('strong'); titre.textContent = l.titre
+    const detail = document.createElement('span'); detail.className = 'detail'; detail.textContent = l.detail
+    ligne.append(signe, titre, detail)
+    return ligne
+  }))
+}
+
+const relierEnCours = { actif: false, minuterie: null, suite: null }
+
+function arreterRelier() {
+  relierEnCours.actif = false
+  clearInterval(relierEnCours.minuterie)
+}
+
+/** Affiche l'écran, puis appelle suite() quand tout est vert (ou « Plus tard »). */
+function relier(suite) {
+  relierEnCours.suite = suite
+  relierEnCours.actif = true
+  clearInterval(relierEnCours.minuterie)
+  relierEnCours.minuterie = setInterval(revérifier, 3000)
+  S.clawdVers('bureau')
+  S.vue('clawd')
+  afficherRelier(etat.claude || {})
+  revérifier()
+}
+
+let verifEnVol = false
+async function revérifier() {
+  if (!relierEnCours.actif || verifEnVol) return
+  verifEnVol = true
+  try { etat.claude = await window.claude.etat() } finally { verifEnVol = false }
+  if (relierEnCours.actif) afficherRelier(etat.claude)
+}
+window.addEventListener('focus', revérifier)
+
+function afficherRelier(c) {
+  vider()
+  $('bandeau').hidden = true
+  dessinerVerifs(c)
+  if (toutBon(c)) {
+    arreterRelier()
+    S.humeur('joie')
+    S.feter()
+    dire('C\'est relié ! Je peux enfin travailler avec Claude.')
+    if (c.cleApi) preciser('Pense à la clé API : tant qu\'elle est là, chaque usage de Claude Code t\'est facturé à part.')
+    bouton('Continuer', () => relierEnCours.suite(), 'principal')
+    montrerPanneau()
+    return
+  }
+  S.humeur('note')
+  if (!c.installe) {
+    dire('Pour travailler, j\'ai besoin de mon outil : Claude Code. On l\'installe ensemble ?')
+    preciser(`Je vais ouvrir une fenêtre qui lance l'installeur officiel d'Anthropic (1 à 2 minutes). Tu verras tout ce qu'il fait. Commande : ${c.commande || ''}`)
+    bouton('Besoin d\'aide', () => window.claude.aide(), 'discret')
+    bouton('Installer Claude Code', async () => {
+      await window.claude.installer()
+      dire('La fenêtre d\'installation est ouverte. Reviens ici quand elle affiche « Termine » : je vérifie tout seul.')
+    }, 'principal')
+  } else if (!c.connecte) {
+    dire('Claude Code est là ! Il reste à te connecter à ton compte Claude.')
+    preciser('Une fenêtre va s\'ouvrir, puis ton navigateur : connecte-toi avec ton compte Claude. Je ne vois jamais ton mot de passe.')
+    bouton('Me connecter', async () => {
+      await window.claude.connecter()
+      dire('Connecte-toi dans ton navigateur, puis reviens ici : je vérifie tout seul.')
+    }, 'principal')
+  } else {
+    S.humeur('sourcil')
+    dire('Tu es connecté, mais ton offre ne comprend pas Claude Code.')
+    preciser('Claude Code demande un abonnement Claude (Pro, Max…) ou un compte Console. Une fois changé, reviens ici : je revérifie tout seul.')
+    bouton('Voir les offres', () => window.claude.offres(), 'principal')
+  }
+  bouton('Revérifier', revérifier, 'discret')
+  bouton('Plus tard', () => {
+    arreterRelier()
+    montrerBandeau()
+    relierEnCours.suite()
+  }, 'discret')
+  montrerPanneau()
+}
+
+/** Le rappel discret, en haut, tant que Claude Code n'est pas relié. */
+function montrerBandeau() {
+  const b = $('bandeau')
+  b.hidden = false
+  b.textContent = 'Claude Code n\'est pas encore relié : sans lui, Clawd ne peut pas travailler. Clique ici pour le relier.'
+  b.onclick = () => relier(() => etat.maison ? maison(etat.maison) : poser())
+}
+
 async function eclosion() {
   vider()
   dire('')
@@ -138,7 +260,12 @@ async function eclosion() {
   S.poserOeuf()
   await S.eclore()
   dire('Coucou ! Je viens d\'éclore. On fait connaissance ?')
-  bouton('Bonjour Clawd !', () => { etat.index = 0; poser() }, 'principal')
+  bouton('Bonjour Clawd !', async () => {
+    etat.index = 0
+    if (!etat.claude) etat.claude = await window.claude.etat()
+    if (toutBon(etat.claude)) poser()
+    else relier(() => { etat.index = 0; poser() })
+  }, 'principal')
   montrerPanneau()
 }
 
@@ -691,21 +818,17 @@ function bienvenue(res) {
 async function demarrer() {
   S.demarrer($('scene'), $('etiquettes'))
 
-  // Claude Code n'est pas nécessaire pour l'accueil (zéro jeton), mais il le
-  // sera pour la suite : on prévient tout de suite s'il manque.
-  window.claude.verifier().then(r => {
-    if (!r.ok) {
-      $('bandeau').hidden = false
-      $('bandeau').textContent =
-        'Claude Code n\'est pas installé sur ce PC : l\'accueil marche, mais Clawd en aura besoin ensuite.'
-    }
-  })
+  // Claude Code d'abord : sans lui, l'appli n'a pas lieu d'être. La
+  // vérification (0 token) tourne pendant que la scène se prépare.
+  const verif = window.claude.etat().then(c => { etat.claude = c; return c })
 
   const { etat: sauve, equipe, passerelles, iaNouvelles } = await window.openspace.etat()
   etat.passerelles = passerelles || []
   etat.iaNouvelles = iaNouvelles || []
-  if (sauve) maison(sauve, equipe || [])
-  else eclosion()
+  if (!sauve) return eclosion() // l'œuf d'abord ; Clawd parle de Claude Code en sortant
+  const c = await verif
+  if (toutBon(c)) maison(sauve, equipe || [])
+  else relier(() => maison(sauve, equipe || []))
 }
 
 demarrer()

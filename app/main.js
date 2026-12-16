@@ -3,11 +3,12 @@
 // qui n'expose que deux fonctions. Moindre privilège, appliqué à l'appli.
 
 const { app, BrowserWindow, ipcMain, shell } = require('electron')
-const { spawn, execFile } = require('node:child_process')
+const { spawn } = require('node:child_process')
 const path = require('node:path')
 const arbo = require('./arborescence')
 const agents = require('./agents')
 const ia = require('./connecteurs')
+const claudeCode = require('./claude-code')
 
 // Sur Mac, une appli ouverte depuis le Finder ne reçoit pas le PATH du
 // Terminal : sans lui, Claude Code est « introuvable ». On le récupère
@@ -59,10 +60,16 @@ function aujourdhui() {
 
 // Le binaire officiel, déjà installé et connecté par l'utilisateur.
 // Jamais modifié, jamais embarqué, jamais d'identifiant touché.
-// Le chemin COMPLET de claude : cherché dans le PATH puis dans les dossiers
-// d'installation habituels (sur Mac, le PATH du terminal n'arrive pas jusqu'ici).
-// Repli sur 'claude' tout court si on ne le trouve pas.
-const CLAUDE = ia.trouverExe('claude', process.env, require('node:fs').existsSync, ia.dossiersCommuns(process.env)) || 'claude'
+// Le chemin COMPLET de claude est recherché à chaque vérification (voir
+// claude-code.js) : s'il vient d'être installé, l'appli le voit sans redémarrer.
+let cheminClaude = null
+async function etatClaude() {
+  const { chemin, resume } = await claudeCode.lireEtat()
+  cheminClaude = chemin
+  // aucun chemin, aucun identifiant ne part vers la page ; la commande
+  // officielle d'installation est montrée à l'utilisateur avant le clic
+  return { ...resume, commande: claudeCode.commandeInstallation() }
+}
 
 // Appel sobre, mesuré le 2026-12-15 : ~1 000 jetons au lieu de ~90 000.
 // --strict-mcp-config est ce qui fait la différence (les serveurs MCP de
@@ -84,15 +91,6 @@ const CONSIGNE = [
 const LONGUEUR_MAX = 2000
 const DELAI_MAX_MS = 120_000
 
-function verifierClaude() {
-  return new Promise(resolve => {
-    execFile(CLAUDE, ['--version'], { windowsHide: true, timeout: 15_000 }, (erreur, sortie) => {
-      if (erreur) resolve({ ok: false, raison: 'absent' })
-      else resolve({ ok: true, version: sortie.trim() })
-    })
-  })
-}
-
 function demander(question) {
   return new Promise(resolve => {
     if (typeof question !== 'string' || !question.trim()) {
@@ -102,8 +100,9 @@ function demander(question) {
 
     // La question passe par l'entrée standard, jamais par la ligne de commande :
     // aucun guillemet ni retour à la ligne de l'utilisateur ne peut s'y glisser.
+    if (!cheminClaude) return resolve({ ok: false, raison: 'absent' })
     const enfant = spawn(
-      CLAUDE,
+      cheminClaude,
       ['-p', '--output-format', 'json', ...OPTIONS_SOBRES, '--system-prompt', CONSIGNE],
       { windowsHide: true, cwd: app.getPath('userData') },
     )
@@ -159,7 +158,17 @@ function ouvrirFenetre() {
   fenetre.loadFile(path.join(__dirname, 'index.html'))
 }
 
-ipcMain.handle('claude:verifier', () => verifierClaude())
+ipcMain.handle('claude:etat', () => etatClaude())
+
+// Installer / se connecter : une fenêtre VISIBLE, après un clic, avec les
+// commandes officielles d'Anthropic. Rien n'est lancé sans l'utilisateur.
+ipcMain.handle('claude:installer', () => claudeCode.installer())
+ipcMain.handle('claude:connecter', async () => {
+  await etatClaude()
+  return cheminClaude ? claudeCode.connecter(cheminClaude) : false
+})
+ipcMain.handle('claude:offres', () => shell.openExternal('https://claude.com/pricing'))
+ipcMain.handle('claude:aide', () => shell.openExternal('https://code.claude.com/docs/en/setup'))
 ipcMain.handle('claude:demander', (_e, question) => demander(question))
 
 // L'accueil. La page envoie des réponses ; c'est ICI qu'elles sont revalidées

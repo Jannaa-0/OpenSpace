@@ -3,7 +3,11 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('claude', {
-  verifier: () => ipcRenderer.invoke('claude:verifier'),
+  etat: () => ipcRenderer.invoke('claude:etat'),
+  installer: () => ipcRenderer.invoke('claude:installer'),
+  connecter: () => ipcRenderer.invoke('claude:connecter'),
+  offres: () => ipcRenderer.invoke('claude:offres'),
+  aide: () => ipcRenderer.invoke('claude:aide'),
   demander: question => ipcRenderer.invoke('claude:demander', question),
 })
 

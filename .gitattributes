@@ -1,0 +1,4 @@
+# Fins de ligne Unix partout (PC et Mac), images en binaire.
+* text=auto eol=lf
+*.png binary
+*.ico binary
