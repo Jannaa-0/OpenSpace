@@ -266,7 +266,14 @@ function lireEquipe(racine, etat) {
       const nom = (texte.match(REPERE_NOM) || [])[1] || (texte.match(/^name:\s*(.+)$/m) || [])[1] || f.slice(0, -3)
       const modele = (texte.match(/^model:\s*(\S+)/m) || [])[1] || ''
       const ia = (texte.match(REPERE_IA) || [])[1] || 'claude'
-      equipe.push({ zone: piece.cle, nom: ligne(nom, E.MAX_NOM), modele, ia })
+      const mission = (texte.match(/^## Ta mission\s*\n+([^\n#][^\n]*)/m) || [])[1] || ''
+      const outils = (texte.match(/^tools:\s*(.+)$/m) || [])[1] || ''
+      equipe.push({
+        zone: piece.cle, nom: ligne(nom, E.MAX_NOM), modele, ia,
+        fichier: f.slice(0, -3),                       // ce que --agent attend
+        mission: ligne(mission, E.MAX_TEXTE),
+        ecrit: /\b(Write|Edit)\b/.test(outils),         // peut-il créer des fichiers ?
+      })
     }
   }
   return equipe

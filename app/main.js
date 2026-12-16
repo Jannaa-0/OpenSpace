@@ -9,6 +9,7 @@ const arbo = require('./arborescence')
 const agents = require('./agents')
 const ia = require('./connecteurs')
 const claudeCode = require('./claude-code')
+const taches = require('./taches')
 
 // Sur Mac, une appli ouverte depuis le Finder ne reçoit pas le PATH du
 // Terminal : sans lui, Claude Code est « introuvable ». On le récupère
@@ -239,6 +240,56 @@ ipcMain.handle('openspace:creer', (_e, reponses) => {
 })
 
 ipcMain.handle('openspace:ouvrirDossier', () => shell.openPath(racine()))
+
+// ---------------------------------------------------------------------------
+//  Confier une tâche à un collègue (voir taches.js). Tout est relu sur le
+//  disque : la page ne fournit que la zone, le nom de fichier et la demande.
+// ---------------------------------------------------------------------------
+
+const textes = v => typeof v === 'string' ? v : ''
+
+ipcMain.handle('openspace:collegue', (_e, zone, fichier) => {
+  const etat = arbo.lireEtat(racine())
+  const c = agents.lireEquipe(racine(), etat).find(x => x.zone === textes(zone) && x.fichier === textes(fichier))
+  if (!c) return null
+  const modele = c.modele === 'sonnet' ? 'sonnet' : 'haiku'
+  return {
+    zone: c.zone, fichier: c.fichier, nom: c.nom, mission: c.mission, modele, ecrit: c.ecrit, ia: c.ia,
+    plafond: taches.PLAFOND[modele], cumul: taches.cumul(taches.lireCarnet(racine()), c.zone, c.fichier),
+  }
+})
+
+let tacheEnCours = false
+ipcMain.handle('openspace:confierTache', async (_e, demande) => {
+  if (tacheEnCours) return { ok: false, raison: 'occupe' } // une tâche à la fois
+  const d = demande && typeof demande === 'object' ? demande : {}
+  const etat = arbo.lireEtat(racine())
+  const prep = taches.preparer(racine(), etat, agents.lireEquipe(racine(), etat),
+    { zone: textes(d.zone), fichier: textes(d.fichier), demande: textes(d.demande) })
+  if (!prep.ok) return prep
+  await etatClaude()
+  if (!cheminClaude) return { ok: false, raison: 'absent' }
+  tacheEnCours = true
+  try {
+    const avant = taches.photo(prep.plan.dossier)
+    const r = taches.lireResultat(await taches.lancer(cheminClaude, prep.plan, prep.demande))
+    const fichiers = taches.changements(avant, taches.photo(prep.plan.dossier)).slice(0, 30)
+    const id = taches.noterDansCarnet(racine(), prep.plan, prep.demande, r)
+    return { ...r, id, fichiers, plan: { nom: prep.plan.nom, modele: prep.plan.modele, plafond: prep.plan.plafond } }
+  } catch (e) {
+    return { ok: false, raison: 'erreur', detail: String(e && e.message || e).slice(0, 200) }
+  } finally {
+    tacheEnCours = false
+  }
+})
+
+ipcMain.handle('openspace:avisTache', (_e, id, avis) => taches.donnerAvis(racine(), textes(id), textes(avis)))
+
+// Le dossier du chantier d'une zone (là où le collègue a rangé son travail)
+ipcMain.handle('openspace:ouvrirChantier', (_e, zone) => {
+  const piece = (arbo.lireEtat(racine())?.pieces || []).find(p => p.cle === textes(zone))
+  if (piece) shell.openPath(arbo.dansRacine(racine(), piece.dossier))
+})
 
 app.whenReady().then(ouvrirFenetre)
 app.on('window-all-closed', () => app.quit())

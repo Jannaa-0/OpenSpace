@@ -638,7 +638,7 @@
     ;[-0.78, 0.78].forEach(x => box(0.08, 0.82, 0.72, P.wood, x, 0, 0, g))
     box(0.08, 0.3, 0.08, P.inkSoft, 0, 0.9, -0.22, g, { edge: false })
     box(0.8, 0.5, 0.06, P.ink, 0, 1.1, -0.25, g)
-    box(0.7, 0.4, 0.02, 0xcfe3ef, 0, 1.15, -0.21, g, { edge: false, emissive: 0xcfe3ef, emissiveIntensity: 0.5 })
+    const ecran = box(0.7, 0.4, 0.02, 0xcfe3ef, 0, 1.15, -0.21, g, { edge: false, emissive: 0xcfe3ef, emissiveIntensity: 0.5 })
     plaqueCanevas(1.5, 0.32, 120, (c, W, H) => {
       c.fillStyle = '#fdfbf6'; c.fillRect(0, 0, W, H)
       c.fillStyle = accent; c.fillRect(0, 0, 10, H)
@@ -664,7 +664,15 @@
       x.beginPath(); x.arc(W / 2, H * 0.62, 12, 0.15 * Math.PI, 0.85 * Math.PI); x.stroke()
     }, 0, 0.52, 0.315, c)
     const ph = Math.random() * 6
-    ANIMS.push(() => { c.position.y = (1 + Math.sin(horloge * 2 + ph)) * 0.025; return g.parent !== null })
+    // Au travail : il se tourne vers son écran, sautille vite, l'écran clignote.
+    g.userData.travaille = false
+    ANIMS.push(() => {
+      const t = g.userData.travaille
+      c.position.y = t ? Math.abs(Math.sin(horloge * 9 + ph)) * 0.09 : (1 + Math.sin(horloge * 2 + ph)) * 0.025
+      c.rotation.y += ((t ? -Math.PI / 3 : Math.PI / 4) - c.rotation.y) * 0.12
+      ecran.material.emissiveIntensity = t ? 0.55 + Math.sin(horloge * 14) * 0.35 : 0.5
+      return g.parent !== null
+    })
     return g
   }
 
@@ -1331,6 +1339,10 @@
     let x, z, zoom
     if (cadrage.nom === 'oeuf') { x = OEUF.x - Math.cos(cam.angle) * 2.2; z = OEUF.z - Math.sin(cam.angle) * 2.2; zoom = 6.4 }
     else if (cadrage.nom === 'clawd') { x = clawd.x; z = clawd.z; zoom = 7 }
+    else if (cadrage.nom === 'collegue' && EQUIPE.has(cadrage.cle)) {
+      const p = EQUIPE.get(cadrage.cle).g.getWorldPosition(new T.Vector3())
+      x = p.x + 0.6; z = p.z; zoom = 7
+    }
     else if (cadrage.nom === 'piece' && PIECES.has(cadrage.cle)) {
       const [cx, cz] = PIECES.get(cadrage.cle).case
       x = cx * CELLULE; z = cz * CELLULE; zoom = 4
@@ -1453,6 +1465,8 @@
     definirPieces,
     definirEquipe,
     surClicZone: f => ecouteursZone.push(f),
+    /** Le collègue « zone|nom » se met au travail (true) ou s'arrête (false). */
+    collegueTravaille: (cle, oui) => { const e = EQUIPE.get(cle); if (e) e.g.userData.travaille = Boolean(oui) },
     surImage: f => ecouteurs.push(f),
     reserverBas: part => { decalageBas = part },
     // lecture seule : où est Clawd (sert aux vérifications de trajet)

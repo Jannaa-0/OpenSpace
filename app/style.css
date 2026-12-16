@@ -172,3 +172,7 @@ ul.fait { padding-left: 18px; font-size: 13px; }
 .verif.attente .signe { background: #ece6dc; color: #9a8f80; }
 .verif.attente { opacity: .6; }
 .verif .detail { font-size: 13px; color: #6f665a; }
+
+/* Confier une tâche */
+textarea.demande { width: 100%; box-sizing: border-box; resize: vertical; min-height: 64px; font: inherit; }
+.rendu { max-height: 220px; overflow: auto; white-space: pre-wrap; background: #fdfbf6; border: 1px solid var(--ligne); border-radius: 8px; padding: 10px 12px; margin: 4px 0 8px; font-size: 14px; line-height: 1.45; }

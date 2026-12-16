@@ -548,7 +548,8 @@ function maison(sauve, equipe = etat.equipe) {
     poser()
   }, 'discret')
   bouton('Mes IA', mesIA, 'discret')
-  if (zones) bouton('Embaucher un collègue', () => embaucher(), 'principal')
+  if (equipe.some(c => !c.ia || c.ia === 'claude')) bouton('Confier une tâche', () => choisirCollegue(), 'principal')
+  if (zones) bouton('Embaucher un collègue', () => embaucher(), equipe.length ? 'discret' : 'principal')
   montrerPanneau()
 }
 
@@ -622,7 +623,11 @@ function nomZone(cle) {
 }
 
 // Un clic sur le nom d'une zone, depuis la maison, ouvre l'embauche ici.
-S.surClicZone(cle => { if (etat.maison && nomZone(cle) && !emb.poste) embaucher(cle) })
+S.surClicZone(cle => {
+  if (!etat.maison || !nomZone(cle) || emb.poste || tache.enCours) return
+  if (etat.equipe.some(c => c.zone === cle)) choisirCollegue(cle)
+  else embaucher(cle)
+})
 
 function etapesEmbauche() {
   const pieces = (etat.maison && etat.maison.pieces) || []
@@ -807,7 +812,195 @@ function bienvenue(res) {
   dire(`Bienvenue à ${res.nom} ! Il prendra son poste la prochaine fois que tu ouvriras Claude.`)
   preciser(`Sa fiche : ${res.chemin}`)
   bouton('Voir mon dossier', () => window.openspace.ouvrirDossier(), 'discret')
-  bouton('Retour à l\'open space', () => maison(etat.maison), 'principal')
+  bouton('Retour à l\'open space', () => maison(etat.maison), 'discret')
+  const fichier = (String(res.chemin || '').match(/([^\\/]+)\.md$/) || [])[1]
+  const nouveau = (res.equipe || []).find(c => c.fichier === fichier)
+  if (nouveau && (!nouveau.ia || nouveau.ia === 'claude')) {
+    bouton('Lui confier une première tâche', () => ficheCollegue(nouveau.zone, nouveau.fichier), 'principal')
+  } else {
+    bouton('Retour', () => maison(etat.maison), 'principal')
+  }
+  montrerPanneau()
+}
+
+// ---------------------------------------------------------------------------
+//  Confier une tâche à un collègue — et voir ce qu'elle a coûté.
+//  L'économie du jeu est l'économie réelle : chaque tâche passe par le vrai
+//  Claude Code, avec un plafond annoncé AVANT le clic, et un bilan après.
+// ---------------------------------------------------------------------------
+
+const tache = { enCours: false, brouillon: '' }
+const NOM_MODELE = { haiku: 'Haiku (rapide, économe)', sonnet: 'Sonnet (réfléchi, plus cher)' }
+const nombre = n => Math.round(n).toLocaleString('fr-FR')
+const dollars = n => n < 0.0001 ? 'moins de 0,0001 $' : '≈ ' + n.toLocaleString('fr-FR', { maximumSignificantDigits: 2 }) + ' $'
+const cleCollegue = c => c.zone + '|' + c.nom
+
+/** Qui paie : l'abonnement (quota) ou une clé API (facturée à l'usage). */
+function quiPaie() {
+  const c = etat.claude || {}
+  return c.cleApi || c.methode === 'api_key' ? 'facturé sur ta clé API' : 'pris sur ton abonnement (ça use ton quota)'
+}
+
+/** Une petite fiche « intitulé : valeur ». */
+function ficheDl(lignes) {
+  const dl = document.createElement('dl')
+  dl.className = 'fiche'
+  for (const [t, d] of lignes) {
+    const a = document.createElement('dt'); a.textContent = t
+    const b = document.createElement('dd'); b.textContent = d
+    dl.append(a, b)
+  }
+  return dl
+}
+
+function choisirCollegue(zoneVoulue) {
+  vider()
+  const liste = etat.equipe.filter(c => !zoneVoulue || c.zone === zoneVoulue)
+  if (zoneVoulue) { S.clawdVers(zoneVoulue); S.vue('piece', zoneVoulue) } else S.vue('ensemble')
+  S.humeur('content')
+  dire(zoneVoulue ? `Voici l'équipe de ${nomZone(zoneVoulue)}. À qui confies-tu quelque chose ?` : 'À quel collègue confies-tu une tâche ?')
+  for (const c of liste) {
+    const ligne = document.createElement('div')
+    ligne.className = 'ia-ligne'
+    const nom = document.createElement('strong'); nom.textContent = c.nom
+    const detail = document.createElement('span'); detail.className = 'ia-statut'
+    const parClaude = !c.ia || c.ia === 'claude'
+    detail.textContent = parClaude
+      ? `${nomZone(c.zone)} · ${c.mission || 'sans mission écrite'}`
+      : 'Travaille avec une autre IA : bientôt disponible ici.'
+    const boutons = document.createElement('span')
+    if (parClaude) {
+      const b = document.createElement('button')
+      b.type = 'button'; b.className = 'bouton principal'; b.textContent = 'Lui confier une tâche'
+      b.addEventListener('click', () => ficheCollegue(c.zone, c.fichier))
+      boutons.append(b)
+    }
+    ligne.append(nom, detail, boutons)
+    zone.append(ligne)
+  }
+  bouton('Retour', () => maison(etat.maison), 'discret')
+  if (zoneVoulue) bouton('Embaucher ici', () => embaucher(zoneVoulue), 'discret')
+  montrerPanneau()
+}
+
+async function ficheCollegue(zoneCle, fichier, reproche = '') {
+  vider()
+  const c = await window.openspace.collegue(zoneCle, fichier)
+  if (!c) return choisirCollegue()
+  S.clawdVers(zoneCle)
+  S.vue('collegue', cleCollegue(c))
+  S.humeur(reproche ? 'sourcil' : 'note')
+  dire(reproche || `Qu'est-ce que tu confies à ${c.nom} ?`)
+
+  const lignes = [
+    ['Sa mission', c.mission || '(non précisée)'],
+    ['Cerveau', NOM_MODELE[c.modele]],
+    ['Fichiers', c.ecrit ? 'peut créer des fichiers, seulement dans le dossier du chantier' : 'lecture seule'],
+  ]
+  if (c.cumul.taches) {
+    lignes.push(['Déjà fait', `${c.cumul.taches} tâche${c.cumul.taches > 1 ? 's' : ''} · ${nombre(c.cumul.jetons)} tokens · 👍 ${c.cumul.bien} · 👎 ${c.cumul.pasbien}`])
+  }
+  zone.append(ficheDl(lignes))
+
+  const champ = document.createElement('textarea')
+  champ.id = 'champ'; champ.className = 'champ demande'; champ.rows = 3; champ.maxLength = 2000
+  champ.placeholder = 'Ex. : Résume le chapitre 3 de mon cours de réseau en 10 lignes, dans un fichier resume.md'
+  champ.value = tache.brouillon
+  zone.append(champ)
+  preciser(`Dis-lui quoi faire, sur quoi, et ce que tu attends. Plafond : ${c.plafond.toLocaleString('fr-FR', { minimumFractionDigits: 2 })} $ au prix API, ${quiPaie()}.`)
+
+  bouton('Retour', () => { tache.brouillon = ''; maison(etat.maison) }, 'discret')
+  bouton('Lancer', () => {
+    const texte = champ.value.trim()
+    tache.brouillon = texte
+    if (EMB.estFloue(texte)) {
+      return ficheCollegue(zoneCle, fichier, texte
+        ? `C'est un peu court pour ${c.nom}. Précise ce qu'il doit faire, sur quoi, et ce que tu attends.`
+        : `Écris d'abord ce que tu demandes à ${c.nom}.`)
+    }
+    lancerTache(c, texte)
+  }, 'principal')
+  montrerPanneau()
+  champ.focus()
+}
+
+async function lancerTache(c, texte) {
+  vider()
+  tache.enCours = true
+  S.collegueTravaille(cleCollegue(c), true)
+  S.vue('collegue', cleCollegue(c))
+  S.humeur('content')
+  dire(`${c.nom} est au travail…`)
+  const debut = Date.now()
+  preciser('Ça peut prendre jusqu\'à quelques minutes.')
+  const compteur = setInterval(() => preciser(`Ça peut prendre jusqu'à quelques minutes. ${Math.round((Date.now() - debut) / 1000)} s…`), 1000)
+  montrerPanneau()
+  let r
+  try {
+    r = await window.openspace.confierTache({ zone: c.zone, fichier: c.fichier, demande: texte })
+  } catch {
+    r = { ok: false, raison: 'erreur' }
+  } finally {
+    clearInterval(compteur)
+    tache.enCours = false
+    S.collegueTravaille(cleCollegue(c), false)
+  }
+  bilanTache(c, r)
+}
+
+const ECHECS = {
+  plafond: c => `${c.nom} a atteint son plafond avant de finir. Découpe la tâche en plus petits morceaux.`,
+  delai: c => `${c.nom} a mis plus de 10 minutes : je l'ai arrêté. Une tâche plus courte ?`,
+  absent: () => 'Je ne trouve plus Claude Code. On le relie ?',
+  occupe: () => 'Un collègue travaille déjà : une tâche à la fois.',
+  floue: c => `C'est un peu flou pour ${c.nom}.`,
+  passerelle: () => 'Les collègues qui travaillent avec une autre IA arrivent bientôt ici.',
+}
+const raisonEchec = (r, c) => (ECHECS[r.raison] || (() => `Oups, ${c.nom} n'a pas pu finir.`))(c)
+
+function bilanTache(c, r) {
+  vider()
+  if (!r.ok && !r.jetons) { // rien n'a tourné
+    S.humeur('sourcil')
+    dire(raisonEchec(r, c))
+    if (r.detail) preciser(r.detail)
+    if (r.raison === 'absent') bouton('Relier Claude Code', () => relier(() => maison(etat.maison)), 'principal')
+    else bouton('Réessayer', () => ficheCollegue(c.zone, c.fichier), 'principal')
+    bouton('Retour à l\'open space', () => maison(etat.maison), 'discret')
+    return montrerPanneau()
+  }
+  tache.brouillon = ''
+  S.humeur(r.ok ? 'joie' : 'sourcil')
+  if (r.ok) S.feter()
+  dire(r.ok ? `${c.nom} a fini !` : raisonEchec(r, c))
+
+  if (r.texte) {
+    const rendu = document.createElement('div')
+    rendu.className = 'rendu'
+    rendu.textContent = r.texte
+    zone.append(rendu)
+  }
+  const lignes = []
+  if (r.fichiers && r.fichiers.length) lignes.push(['Fichiers', r.fichiers.join(', ')])
+  lignes.push(['Tokens', `${nombre(r.jetons)} avec ${r.plan ? r.plan.modele === 'sonnet' ? 'Sonnet' : 'Haiku' : 'Claude'}`])
+  lignes.push(['Prix API', `${dollars(r.coutUSD)}, ${quiPaie()}`])
+  lignes.push(['Durée', `${Math.max(1, Math.round(r.duree / 1000))} s · ${r.tours} étape${r.tours > 1 ? 's' : ''}`])
+  if (r.refus && r.refus.length) lignes.push(['Interdit par sa fiche', `il a voulu utiliser ${r.refus.join(', ')} : refusé`])
+  zone.append(ficheDl(lignes))
+
+  const avis = oui => async () => {
+    await window.openspace.avisTache(r.id, oui ? 'bien' : 'pasbien')
+    vider()
+    S.humeur(oui ? 'joie' : 'content')
+    dire(oui ? 'Noté ! Bon travail d\'équipe.' : `Noté. Bientôt, je t'aiderai à resserrer la fiche de ${c.nom}.`)
+    if (r.fichiers && r.fichiers.length) bouton('Ouvrir le dossier', () => window.openspace.ouvrirChantier(c.zone), 'discret')
+    bouton('Retour à l\'open space', () => maison(etat.maison), 'discret')
+    bouton('Une autre tâche', () => ficheCollegue(c.zone, c.fichier), 'principal')
+    montrerPanneau()
+  }
+  preciser('C\'était bien fait ?')
+  bouton('👎 Pas bien fait', avis(false), 'discret')
+  bouton('👍 Bien fait', avis(true), 'principal')
   montrerPanneau()
 }
 

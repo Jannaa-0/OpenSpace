@@ -1,0 +1,213 @@
+// OpenSpace — confier une tâche à un collègue, et voir ce qu'elle a coûté.
+// Utilisé UNIQUEMENT par le processus principal.
+//
+// Principe : l'économie du jeu est l'économie réelle. Chaque tâche passe par
+// le vrai Claude Code (`claude -p --agent <collègue>`), dans le dossier du
+// chantier du collègue, avec un PLAFOND de dépense (--max-budget-usd). Claude
+// renvoie sa consommation : on la montre, et on la garde dans un carnet.
+//
+// Vérifié le 2026-12-16 (claude 2.1.326) : `--agent`, `--max-budget-usd`,
+// `--permission-mode`, sortie JSON avec `usage`, `total_cost_usd`
+// (costBasis "list" = PRIX API : un abonné ne paie pas la tâche, elle use
+// son quota), `permission_denials`, `num_turns`, `duration_ms`.
+'use strict'
+
+const fs = require('node:fs')
+const path = require('node:path')
+const { spawn } = require('node:child_process')
+const { dansRacine } = require('./arborescence')
+const E = require('./embauche-donnees')
+
+// Plafond par tâche, en dollars au prix API (≈ ce qu'un utilisateur API paierait)
+const PLAFOND = { haiku: 0.10, sonnet: 0.50 }
+const MAX_DEMANDE = 2000
+const MAX_REPONSE = 8000
+const DELAI_MAX = 10 * 60 * 1000 // 10 minutes, puis on arrête
+const FICHIER_CARNET = '.openspace-carnet.json'
+const MAX_CARNET = 500
+
+// ---------------------------------------------------------------------------
+//  Avant : la demande et le plan
+// ---------------------------------------------------------------------------
+
+/** Une demande utilisable ? Mêmes règles que l'embauche : le flou est refusé, sans IA. */
+function verifierDemande(demande) {
+  const t = String(demande || '').trim()
+  if (!t) return { ok: false, raison: 'vide' }
+  if (t.length > MAX_DEMANDE) return { ok: false, raison: 'longue' }
+  if (E.estFloue(t)) return { ok: false, raison: 'floue' }
+  return { ok: true, texte: t }
+}
+
+/**
+ * Le plan d'une tâche : quel collègue, dans quel dossier, avec quel plafond.
+ * `equipe` vient de agents.lireEquipe (relue sur le disque, jamais de la page).
+ */
+function preparer(racine, etat, equipe, { zone, fichier, demande } = {}) {
+  const c = (equipe || []).find(x => x.zone === zone && x.fichier === fichier)
+  if (!c) return { ok: false, raison: 'collegue' }
+  if (c.ia && c.ia !== 'claude') return { ok: false, raison: 'passerelle' }
+  const piece = (etat && etat.pieces || []).find(p => p.cle === zone)
+  if (!piece) return { ok: false, raison: 'collegue' }
+  const d = verifierDemande(demande)
+  if (!d.ok) return d
+  const modele = c.modele === 'sonnet' ? 'sonnet' : 'haiku'
+  return {
+    ok: true,
+    plan: {
+      zone, fichier: c.fichier, nom: c.nom, modele,
+      plafond: PLAFOND[modele], ecrit: Boolean(c.ecrit),
+      dossier: dansRacine(racine, piece.dossier),
+    },
+    demande: d.texte,
+  }
+}
+
+/** Les options de `claude`. Le collègue n'écrit que dans le dossier de son chantier. */
+function argsDe(plan) {
+  return [
+    '-p', '--agent', plan.fichier,
+    '--output-format', 'json',
+    '--max-budget-usd', String(plan.plafond),
+    '--strict-mcp-config',          // sans les serveurs MCP de l'utilisateur (des dizaines de milliers de tokens)
+    '--no-session-persistence',
+    '--disable-slash-commands',
+    // « acceptEdits » : il peut créer/modifier des fichiers, mais Claude Code
+    // l'enferme dans le dossier de travail (le chantier). Sinon : rien sans demander,
+    // et comme personne ne peut répondre, toute action risquée est refusée.
+    '--permission-mode', plan.ecrit ? 'acceptEdits' : 'default',
+  ]
+}
+
+// ---------------------------------------------------------------------------
+//  Pendant : lancer, et repérer les fichiers créés
+// ---------------------------------------------------------------------------
+
+const IGNORES = new Set(['.claude', '.git', 'node_modules'])
+
+/** Une photo du dossier : chemin relatif → date de modification. */
+function photo(dossier, { lire = fs.readdirSync, stat = fs.statSync } = {}, base = dossier, profondeur = 0, acc = new Map()) {
+  if (profondeur > 4 || acc.size > 2000) return acc
+  let noms = []
+  try { noms = lire(dossier) } catch { return acc }
+  for (const n of noms) {
+    if (IGNORES.has(n) || n.startsWith('.openspace')) continue
+    const f = path.join(dossier, n)
+    let s
+    try { s = stat(f) } catch { continue }
+    if (s.isDirectory()) photo(f, { lire, stat }, base, profondeur + 1, acc)
+    else acc.set(path.relative(base, f), s.mtimeMs)
+  }
+  return acc
+}
+
+/** Ce qui est nouveau ou a changé entre deux photos. */
+function changements(avant, apres) {
+  return [...apres].filter(([f, t]) => !avant.has(f) || avant.get(f) !== t).map(([f]) => f).sort()
+}
+
+/** Lance la tâche. La demande passe par l'entrée standard, jamais par la ligne de commande. */
+function lancer(cheminClaude, plan, demande, { lancerProcessus = spawn, delai = DELAI_MAX } = {}) {
+  return new Promise(resolve => {
+    const debut = Date.now()
+    const enfant = lancerProcessus(cheminClaude, argsDe(plan), { windowsHide: true, cwd: plan.dossier })
+    let sortie = '', erreurs = '', fini = false
+    const terminer = r => { if (!fini) { fini = true; clearTimeout(minuterie); resolve({ ...r, duree: Date.now() - debut }) } }
+    const minuterie = setTimeout(() => { enfant.kill(); terminer({ code: -1, sortie, erreurs, arretee: true }) }, delai)
+    enfant.stdout.on('data', d => { sortie += d })
+    enfant.stderr.on('data', d => { erreurs += d })
+    enfant.on('error', () => terminer({ code: -1, sortie, erreurs, absent: true }))
+    enfant.on('close', code => terminer({ code, sortie, erreurs }))
+    enfant.stdin.end(demande)
+  })
+}
+
+// ---------------------------------------------------------------------------
+//  Après : le bilan
+// ---------------------------------------------------------------------------
+
+/** Ce qu'on retient de la réponse JSON de Claude. */
+function lireResultat(brut) {
+  let j = null
+  try { j = JSON.parse(brut.sortie) } catch { /* pas du JSON */ }
+  if (!j) {
+    return {
+      ok: false, raison: brut.absent ? 'absent' : brut.arretee ? 'delai' : 'illisible',
+      texte: '', jetons: 0, coutUSD: 0, duree: brut.duree || 0, tours: 0, refus: [],
+    }
+  }
+  const u = j.usage || {}
+  const jetons = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0)
+    + (u.cache_read_input_tokens || 0) + (u.output_tokens || 0)
+  const refus = [...new Set((j.permission_denials || []).map(d => String(d.tool_name || d.toolName || 'outil')))]
+  const plafond = /budget/i.test(String(j.subtype || '') + String(j.terminal_reason || ''))
+  return {
+    ok: !j.is_error,
+    raison: j.is_error ? (plafond ? 'plafond' : 'erreur') : '',
+    texte: String(j.result || '').slice(0, MAX_REPONSE),
+    jetons,
+    coutUSD: Number(j.total_cost_usd) || 0,
+    duree: Number(j.duration_ms) || brut.duree || 0,
+    tours: Number(j.num_turns) || 0,
+    refus,
+  }
+}
+
+// ---------------------------------------------------------------------------
+//  Le carnet : toutes les tâches, gardées sur le PC (jamais envoyées)
+// ---------------------------------------------------------------------------
+
+function lireCarnet(racine) {
+  try {
+    const c = JSON.parse(fs.readFileSync(dansRacine(racine, FICHIER_CARNET), 'utf8'))
+    return { taches: Array.isArray(c.taches) ? c.taches : [] }
+  } catch {
+    return { taches: [] }
+  }
+}
+
+function ecrireCarnet(racine, carnet) {
+  const net = { taches: carnet.taches.slice(-MAX_CARNET) }
+  fs.writeFileSync(dansRacine(racine, FICHIER_CARNET), JSON.stringify(net, null, 2), 'utf8')
+}
+
+/** Ajoute une tâche terminée ; rend son identifiant. */
+function noterDansCarnet(racine, plan, demande, r, date = new Date().toISOString()) {
+  const carnet = lireCarnet(racine)
+  const id = date + '-' + Math.random().toString(36).slice(2, 7)
+  carnet.taches.push({
+    id, date, zone: plan.zone, fichier: plan.fichier, modele: plan.modele,
+    demande: demande.slice(0, 200), ok: r.ok, jetons: r.jetons, coutUSD: r.coutUSD,
+    duree: r.duree, refus: r.refus.length, avis: '',
+  })
+  ecrireCarnet(racine, carnet)
+  return id
+}
+
+/** 👍 / 👎 sur une tâche. */
+function donnerAvis(racine, id, avis) {
+  if (avis !== 'bien' && avis !== 'pasbien') return false
+  const carnet = lireCarnet(racine)
+  const t = carnet.taches.find(x => x.id === id)
+  if (!t) return false
+  t.avis = avis
+  ecrireCarnet(racine, carnet)
+  return true
+}
+
+/** Le cumul d'un collègue : combien de tâches, combien de tokens, quels avis. */
+function cumul(carnet, zone, fichier) {
+  const siennes = carnet.taches.filter(t => t.zone === zone && t.fichier === fichier)
+  return {
+    taches: siennes.length,
+    jetons: siennes.reduce((s, t) => s + (t.jetons || 0), 0),
+    coutUSD: siennes.reduce((s, t) => s + (t.coutUSD || 0), 0),
+    bien: siennes.filter(t => t.avis === 'bien').length,
+    pasbien: siennes.filter(t => t.avis === 'pasbien').length,
+  }
+}
+
+module.exports = {
+  PLAFOND, FICHIER_CARNET, verifierDemande, preparer, argsDe, photo, changements,
+  lancer, lireResultat, lireCarnet, noterDansCarnet, donnerAvis, cumul,
+}
