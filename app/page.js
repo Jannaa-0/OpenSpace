@@ -110,6 +110,20 @@ function majBarre() {
   if (barre.hidden) fermerMenu()
 }
 
+// La caméra libre : « Recentrer » apparaît dès qu'on a bougé la vue ; l'astuce
+// disparaît pour de bon la première fois qu'on s'en sert.
+const CLE_ASTUCE = 'openspace.camera-decouverte'
+const astuce = $('astuce-camera')
+try { astuce.hidden = localStorage.getItem(CLE_ASTUCE) === '1' } catch { astuce.hidden = false }
+S.surCameraLibre(oui => {
+  $('recentrer').hidden = !oui
+  if (oui && !astuce.hidden) {
+    astuce.hidden = true
+    try { localStorage.setItem(CLE_ASTUCE, '1') } catch { /* rien */ }
+  }
+})
+$('recentrer').addEventListener('click', () => S.recentrer())
+
 function fermerMenu() {
   menuPlus.hidden = true
   boutonPlus.setAttribute('aria-expanded', 'false')

@@ -24,6 +24,7 @@ Clawd, le petit personnage, te guide à chaque étape.
 | 🔧 **Corriger sa fiche** | Un travail raté ? 👎, puis « qu'est-ce qui n'allait pas ? ». Clawd corrige la fiche, et tu peux relancer la même tâche pour comparer. |
 | 🧪 **Comparer deux cerveaux** | La même demande à **Haiku** (rapide, économe) et à **Sonnet** (plus réfléchi, plus cher), côte à côte. |
 | 🔎 **Voir ce qui cloche** | Clawd fait le tour de ton équipe. Il repère, par exemple, un collègue qui dort, deux collègues qui font le même travail, ou une zone vide. |
+| 🎥 **Regarder partout** | Glisse la scène pour la tourner, clic droit pour la déplacer, molette pour zoomer. Double-clic, ou « Recentrer », pour revenir. |
 | 🔀 **Travailler avec une autre IA** | Si Antigravity (Google) ou Codex (OpenAI) est installé, un collègue peut lui confier le travail. Rien ne s'active sans ton accord. |
 
 ## Ce qu'il te faut

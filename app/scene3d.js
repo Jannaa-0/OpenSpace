@@ -52,13 +52,50 @@
   const boxGeo = (w, h, l) => GEO[w + '|' + h + '|' + l] || (GEO[w + '|' + h + '|' + l] = new T.BoxGeometry(w, h, l))
   const edgeGeo = (w, h, l) => EGEO[w + '|' + h + '|' + l] || (EGEO[w + '|' + h + '|' + l] = new T.EdgesGeometry(boxGeo(w, h, l)))
 
-  /** Une boîte posée : y est le BAS de l'objet. */
+  /**
+   * Une boîte aux coins arrondis (même principe que RoundedBoxGeometry de
+   * three.js) : chaque sommet est ramené sur une sphère de rayon r centrée
+   * dans le coin. seg = nombre de facettes par quart de rond.
+   */
+  function geoArrondie(w, h, l, r, seg) {
+    const n = seg * 2 + 1
+    const g = new T.BoxGeometry(1, 1, 1, n, n, n).toNonIndexed()
+    const pos = g.attributes.position.array, nor = g.attributes.normal.array
+    const coin = new T.Vector3(w, h, l).divideScalar(2).subScalar(r)
+    const p = new T.Vector3(), v = new T.Vector3(), demi = 0.5 / n
+    for (let i = 0; i < pos.length; i += 3) {
+      p.fromArray(pos, i)
+      v.copy(p)
+      v.x -= Math.sign(v.x) * demi; v.y -= Math.sign(v.y) * demi; v.z -= Math.sign(v.z) * demi
+      v.normalize()
+      pos[i] = coin.x * Math.sign(p.x) + v.x * r
+      pos[i + 1] = coin.y * Math.sign(p.y) + v.y * r
+      pos[i + 2] = coin.z * Math.sign(p.z) + v.z * r
+      nor[i] = v.x; nor[i + 1] = v.y; nor[i + 2] = v.z
+    }
+    return g
+  }
+  const GEO_R = {}
+  function geoDe(w, h, l) {
+    const petit = Math.min(w, h, l)
+    const r = Math.min(0.12, petit * 0.22)
+    const seg = Math.max(w, h, l) < 0.35 ? 1 : 2 // les tout petits objets : un seul pan suffit
+    const k = w + '|' + h + '|' + l
+    return GEO_R[k] || (GEO_R[k] = geoArrondie(w, h, l, r, seg))
+  }
+
+  /**
+   * Une boîte posée : y est le BAS de l'objet. Ses coins sont arrondis, sans
+   * arête dessinée ; « carre: true » la garde droite (les pièces du bâtiment,
+   * qu'on étire ensuite à la taille du plateau).
+   */
   function box(w, h, l, col, x, y, z, parent, opts = {}) {
-    const { edge = true, cast = true, std = false, ...mo } = opts
+    const { edge: edgeVoulue = true, cast = true, std = false, carre = false, ...mo } = opts
+    const edge = edgeVoulue && carre
     const mat = std
       ? new T.MeshStandardMaterial({ color: col, roughness: 0.95, metalness: 0, ...mo })
       : new T.MeshLambertMaterial({ color: col, ...mo })
-    const m = new T.Mesh(boxGeo(w, h, l), mat)
+    const m = new T.Mesh(carre ? boxGeo(w, h, l) : geoDe(w, h, l), mat)
     m.position.set(x, y + h / 2, z)
     m.castShadow = cast
     m.receiveShadow = true
@@ -68,7 +105,8 @@
   }
 
   function cyl(rt, rb, h, col, x, y, z, parent, opts = {}) {
-    const { seg = 10, ...mo } = opts
+    const { seg: segVoulu = 10, ...mo } = opts
+    const seg = Math.max(segVoulu, 24)
     const m = new T.Mesh(new T.CylinderGeometry(rt, rb, h, seg), new T.MeshLambertMaterial({ color: col, ...mo }))
     m.position.set(x, y + h / 2, z)
     m.castShadow = true
@@ -660,9 +698,9 @@
   function construireBatiment() {
     const g = new T.Group(); scene.add(g)
     bat.g = g
-    bat.socle = box(1, 1.0, 1, P.base, 0, -1.0, 0, g, { cast: false })
-    bat.sol = box(1, 0.14, 1, 0xffffff, 0, 0, 0, g, { cast: false, map: TEX.carrelage(0xe9e4da, 1, 1) })
-    const mur = (h, ep) => ({ corps: box(1, h, ep, P.wallIn, 0, 0, 0, g, { std: true }), cap: box(1, 0.16, ep + 0.06, P.woodLight, 0, h, 0, g) })
+    bat.socle = box(1, 1.0, 1, P.base, 0, -1.0, 0, g, { cast: false, carre: true })
+    bat.sol = box(1, 0.14, 1, 0xffffff, 0, 0, 0, g, { cast: false, carre: true, map: TEX.carrelage(0xe9e4da, 1, 1) })
+    const mur = (h, ep) => ({ corps: box(1, h, ep, P.wallIn, 0, 0, 0, g, { std: true, carre: true }), cap: box(1, 0.16, ep + 0.06, P.woodLight, 0, h, 0, g, { carre: true }) })
     bat.nord = mur(H_MUR, 0.4)
     bat.ouest = mur(H_MUR, 0.4)
     bat.sud = mur(H_BAS, 0.4)
@@ -1748,6 +1786,11 @@
   function viser() {
     let x, z, zoom
     if (cadrage.nom === 'oeuf') { x = OEUF.x - Math.cos(cam.angle) * 2.2; z = OEUF.z - Math.sin(cam.angle) * 2.2; zoom = 6.4 }
+    else if (cadrage.nom === 'libre' && libre) {
+      camT.x = libre.x; camT.z = libre.z; camT.zoom = libre.zoom
+      camT.angle = cam.angle; camT.pitch = cam.pitch
+      return
+    }
     else if (cadrage.nom === 'clawd') { x = clawd.x; z = clawd.z; zoom = 5.2 }
     else if (cadrage.nom === 'collegue' && EQUIPE.has(cadrage.cle)) {
       const p = EQUIPE.get(cadrage.cle).g.getWorldPosition(new T.Vector3())
@@ -1765,20 +1808,82 @@
     camT.x = x + Math.cos(cam.angle) * k
     camT.z = z + Math.sin(cam.angle) * k
     camT.zoom = zoom
+    camT.angle = ANGLE0; camT.pitch = PENTE0
   }
 
   function lisserCamera(dt) {
     viser()
     const f = Math.min(1, dt * 3.2)
     let bouge = false
-    for (const k of ['zoom', 'x', 'z']) {
-      const d = camT[k] - cam[k]
+    for (const k of ['zoom', 'x', 'z', 'angle', 'pitch']) {
+      let d = camT[k] - cam[k]
+      if (k === 'angle') d = Math.atan2(Math.sin(d), Math.cos(d)) // le plus court chemin
       if (Math.abs(d) > 0.0005) { cam[k] += d * f; bouge = true }
     }
     if (bouge) majCamera()
   }
 
-  function vue(nom, cle) { cadrage = { nom, cle } }
+  function vue(nom, cle) { cadrage = { nom, cle }; quitterLibre() }
+
+  // ---- La caméra libre : glisser pour tourner, clic droit (ou Maj) pour
+  //  déplacer, molette pour zoomer, double-clic pour revenir. L'écran suivant
+  //  reprend son cadrage habituel, en douceur.
+  const ANGLE0 = Math.PI / 4, PENTE0 = 0.64
+  let libre = null, avantLibre = null
+  const ecouteursLibre = []
+  const borne = (v, a, b) => Math.min(b, Math.max(a, v))
+  function passerEnLibre() {
+    if (libre) return
+    libre = { x: cam.x, z: cam.z, zoom: cam.zoom }
+    avantLibre = cadrage
+    cadrage = { nom: 'libre' }
+    for (const f of ecouteursLibre) f(true)
+  }
+  function quitterLibre() {
+    if (!libre) return
+    libre = null
+    for (const f of ecouteursLibre) f(false)
+  }
+  function recentrer() { if (libre) vue(avantLibre.nom, avantLibre.cle) }
+  function brancherSouris(el) {
+    let glisse = null
+    el.addEventListener('contextmenu', e => e.preventDefault())
+    el.addEventListener('pointerdown', e => {
+      glisse = { x: e.clientX, y: e.clientY, deplacer: e.button !== 0 || e.shiftKey, bouge: false }
+      try { el.setPointerCapture(e.pointerId) } catch { /* événement simulé */ }
+    })
+    el.addEventListener('pointermove', e => {
+      if (!glisse) return
+      const dx = e.clientX - glisse.x, dy = e.clientY - glisse.y
+      if (!glisse.bouge && Math.hypot(dx, dy) < 3) return // un simple clic ne bouge rien
+      glisse.bouge = true
+      glisse.x = e.clientX; glisse.y = e.clientY
+      passerEnLibre()
+      if (glisse.deplacer) {
+        const D = VUE / Math.tan(FOV * Math.PI / 360) / cam.zoom
+        const k = 2 * D * Math.tan(FOV * Math.PI / 360) / el.clientHeight // unités par pixel
+        const a = cam.angle, fx = -Math.cos(a), fz = -Math.sin(a), rx = Math.sin(a), rz = -Math.cos(a)
+        const sp = Math.max(0.35, Math.sin(cam.pitch))
+        const e2 = etendue()
+        libre.x = borne(libre.x + (-rx * dx + fx * dy / sp) * k, e2.cx - e2.taille, e2.cx + e2.taille)
+        libre.z = borne(libre.z + (-rz * dx + fz * dy / sp) * k, e2.cz - e2.taille, e2.cz + e2.taille)
+        cam.x = libre.x; cam.z = libre.z
+      } else {
+        cam.angle += dx * 0.006
+        cam.pitch = borne(cam.pitch + dy * 0.004, 0.32, 1.35)
+      }
+      majCamera()
+    })
+    const lacher = () => { glisse = null }
+    el.addEventListener('pointerup', lacher)
+    el.addEventListener('pointercancel', lacher)
+    el.addEventListener('wheel', e => {
+      e.preventDefault()
+      passerEnLibre()
+      libre.zoom = borne(libre.zoom * Math.exp(-e.deltaY * 0.0012), 1.1, 14)
+    }, { passive: false })
+    el.addEventListener('dblclick', recentrer)
+  }
 
   // ---------------------------------------------------------------------------
   //  Lumière, rendu, boucle
@@ -1837,6 +1942,7 @@
     renderer.shadowMap.enabled = true
     renderer.shadowMap.type = T.PCFSoftShadowMap
     hote.append(renderer.domElement)
+    brancherSouris(renderer.domElement)
 
     ciel = new T.HemisphereLight(0xfffaf0, 0xe6dccb, 0.46)
     ambiante = new T.AmbientLight(0xffffff, 0.12)
@@ -1883,6 +1989,11 @@
     signes: () => [...SIGNES.keys()],
     collegueTravaille: (cle, oui) => { const e = EQUIPE.get(cle); if (e) e.g.userData.travaille = Boolean(oui) },
     surImage: f => ecouteurs.push(f),
+    /** la caméra libre : f(true) quand on la prend en main, f(false) quand on la rend */
+    surCameraLibre: f => ecouteursLibre.push(f),
+    recentrer,
+    /** lecture seule : ce que dessine la carte graphique (vérifications) */
+    infoRendu: () => ({ ...renderer.info.render, geometries: renderer.info.memory.geometries }),
     /** vérifications : force l'heure du décor (null = l'heure du PC) */
     forcerHeure: h => { heureForcee = h === null || h === undefined ? null : Number(h) },
     /** lecture seule : l'objet posé sur le bureau d'un collègue, selon sa mission */

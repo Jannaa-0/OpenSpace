@@ -29,7 +29,8 @@ html, body {
 
 /* La scène occupe toute la fenêtre, avec un léger vignettage */
 #scene { position: fixed; inset: 0; }
-#scene canvas { display: block; }
+#scene canvas { display: block; cursor: grab; }
+#scene canvas:active { cursor: grabbing; }
 #scene::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background: radial-gradient(ellipse at center, rgba(0,0,0,0) 62%, rgba(70,50,30,.10) 100%);
@@ -58,11 +59,12 @@ html, body {
   border-bottom: 2px solid var(--ligne);
   box-shadow: 0 3px 0 rgba(80,60,40,.06);
 }
+#barre .espace { flex: 1; }
 #barre .marque {
   font-weight: 900; letter-spacing: .02em; color: var(--acc-fonce);
   margin-right: 6px; white-space: nowrap;
 }
-#barre nav { display: flex; gap: 6px; flex-wrap: nowrap; min-width: 0; }
+#barre nav { display: flex; gap: 6px; flex-wrap: nowrap; flex: none; }
 #barre nav button, #compteur {
   font: inherit; font-size: 14px; font-weight: 700; color: var(--encre);
   background: transparent; border: 2px solid transparent; border-radius: 999px;
@@ -71,8 +73,12 @@ html, body {
 #barre nav button:hover { background: var(--panneau2); border-color: var(--ligne); }
 #barre nav button:focus-visible, #compteur:focus-visible { outline: 3px solid var(--acc); outline-offset: 1px; }
 #aller-plus { font-size: 18px !important; line-height: 1; padding: 3px 12px 7px !important; }
+#astuce-camera { flex: 0 1 auto; font-size: 13px; color: var(--doux); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#recentrer {
+  font: inherit; font-size: 14px; font-weight: 700; color: var(--encre); cursor: pointer; white-space: nowrap;
+  background: #fff; border: 2px solid var(--ligne); border-radius: 999px; padding: 5px 12px; box-shadow: 0 2px 0 var(--ombre);
+}
 #compteur {
-  margin-left: auto;
   background: #fff3d6; border-color: #ecd391; color: #7a5300;
   box-shadow: 0 2px 0 #ecd391;
 }
