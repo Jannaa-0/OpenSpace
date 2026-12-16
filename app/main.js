@@ -5,6 +5,7 @@
 const { app, BrowserWindow, ipcMain, shell } = require('electron')
 const { spawn } = require('node:child_process')
 const path = require('node:path')
+const fs = require('node:fs')
 const arbo = require('./arborescence')
 const agents = require('./agents')
 const ia = require('./connecteurs')
@@ -12,6 +13,7 @@ const claudeCode = require('./claude-code')
 const taches = require('./taches')
 const fiches = require('./fiches')
 const couts = require('./couts')
+const diagnostic = require('./diagnostic')
 
 // Sur Mac, une appli ouverte depuis le Finder ne reçoit pas le PATH du
 // Terminal : sans lui, Claude Code est « introuvable ». On le récupère
@@ -326,6 +328,23 @@ ipcMain.handle('openspace:depenses', () => {
     equipe: equipe.map(c => ({ zone: c.zone, fichier: c.fichier, nom: c.nom, modele: c.modele === 'sonnet' ? 'sonnet' : 'haiku', ia: c.ia, cumul: taches.cumul(carnet, c.zone, c.fichier) })),
     conseils: couts.conseils(carnet, equipe),
   }
+})
+
+// « L'image qui enseigne » : ce que Clawd remarque dans l'équipe (sans IA).
+ipcMain.handle('openspace:diagnostic', () => {
+  const etat = arbo.lireEtat(racine())
+  const pieces = (etat && etat.pieces) || []
+  const equipe = agents.lireEquipe(racine(), etat)
+  const embauches = {}
+  for (const c of equipe) {
+    const piece = pieces.find(p => p.cle === c.zone)
+    try {
+      const s = fs.statSync(arbo.dansRacine(racine(), path.join(piece.dossier, agents.DOSSIER_AGENTS, c.fichier + '.md')))
+      // la plus ancienne des deux : une fiche recopiée garde sa date de modification
+      embauches[c.zone + '|' + c.fichier] = Math.min(s.birthtimeMs || Infinity, s.mtimeMs || Infinity)
+    } catch { /* fiche introuvable : on ne devine pas */ }
+  }
+  return diagnostic.observer({ pieces, equipe, carnet: taches.lireCarnet(racine()), embauches })
 })
 
 ipcMain.handle('openspace:avisTache', (_e, id, avis) => taches.donnerAvis(racine(), textes(id), textes(avis)))

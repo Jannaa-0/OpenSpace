@@ -676,6 +676,69 @@
     return g
   }
 
+  // ---------------------------------------------------------------------------
+  //  « L'image qui enseigne » : des signes au-dessus de ce qui cloche.
+  //  💤 un collègue qui dort, un nuage pour un collègue en difficulté,
+  //  un panneau « poste à pourvoir » dans une zone vide.
+  // ---------------------------------------------------------------------------
+  const SIGNES = new Map() // « type@clé » → sprite
+
+  function dessinSigne(type) {
+    const c = document.createElement('canvas')
+    c.width = 256; c.height = 256
+    const x = c.getContext('2d')
+    const police = px => 'bold ' + px + 'px "Segoe UI", system-ui, sans-serif'
+    if (type === 'dort') {
+      x.fillStyle = '#5f7fa8'; x.strokeStyle = '#fdfbf6'; x.lineWidth = 10; x.lineJoin = 'round'
+      ;[[110, 40, 215], [80, 128, 140], [56, 186, 80]].forEach(([px, gx, gy]) => {
+        x.font = police(px); x.strokeText('Z', gx, gy); x.fillText('Z', gx, gy)
+      })
+    } else if (type === 'nuage') {
+      x.fillStyle = '#9aa0a8'
+      ;[[85, 110, 50], [140, 92, 62], [190, 115, 45], [130, 130, 50]].forEach(([cx, cy, r]) => { x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.fill() })
+      x.strokeStyle = '#6f9fd6'; x.lineWidth = 9; x.lineCap = 'round'
+      ;[90, 135, 180].forEach(px => { x.beginPath(); x.moveTo(px, 185); x.lineTo(px - 12, 230); x.stroke() })
+    } else { // pourvoir
+      x.fillStyle = '#8a6a4a'; x.fillRect(120, 150, 16, 106)
+      x.fillStyle = '#fdfbf6'; x.strokeStyle = '#d9825b'; x.lineWidth = 10
+      x.beginPath(); x.rect(14, 40, 228, 120); x.fill(); x.stroke()
+      x.fillStyle = '#3f3a33'; x.textAlign = 'center'; x.textBaseline = 'middle'
+      x.font = police(40); x.fillText('Poste', 128, 78); x.fillText('à pourvoir', 128, 124)
+    }
+    return c
+  }
+
+  /** liste : [{ type: 'dort'|'nuage', collegue: 'zone|nom' } | { type: 'pourvoir', zone }] */
+  function definirSignes(liste) {
+    const voulus = new Map((liste || []).map(x => [x.type + '@' + (x.collegue || x.zone), x]))
+    for (const [k, sp] of SIGNES) {
+      const hote = sp.userData.hote
+      if (voulus.has(k) && hote && hote.parent) continue
+      if (sp.parent) sp.parent.remove(sp)
+      sp.material.map.dispose(); sp.material.dispose()
+      SIGNES.delete(k)
+    }
+    for (const [k, x] of voulus) {
+      if (SIGNES.has(k)) continue
+      let hote, pos, taille
+      if (x.collegue) {
+        const e = EQUIPE.get(x.collegue); if (!e) continue
+        hote = e.g; pos = [1.45, 1.85, 0.2]; taille = 0.95
+      } else {
+        const p = PIECES.get(x.zone); if (!p) continue
+        hote = p.g; pos = [-1.2, 1.6, -1.2]; taille = 3
+      }
+      const sp = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(dessinSigne(x.type)), transparent: true, depthWrite: false }))
+      sp.scale.set(taille, taille, 1)
+      sp.position.set(...pos)
+      sp.userData.hote = hote
+      hote.add(sp)
+      SIGNES.set(k, sp)
+      const y0 = pos[1], ph = Math.random() * 6
+      ANIMS.push(() => { sp.position.y = y0 + Math.sin(horloge * 1.6 + ph) * 0.08; return sp.parent !== null })
+    }
+  }
+
   /** Pose exactement cette équipe (lue sur le disque). Le nouveau venu surgit. */
   function definirEquipe(liste, nouveau) {
     const voulus = new Map(), parZone = {}
@@ -1466,6 +1529,9 @@
     definirEquipe,
     surClicZone: f => ecouteursZone.push(f),
     /** Le collègue « zone|nom » se met au travail (true) ou s'arrête (false). */
+    definirSignes,
+    /** lecture seule : les signes posés (vérifications) */
+    signes: () => [...SIGNES.keys()],
     collegueTravaille: (cle, oui) => { const e = EQUIPE.get(cle); if (e) e.g.userData.travaille = Boolean(oui) },
     surImage: f => ecouteurs.push(f),
     reserverBas: part => { decalageBas = part },

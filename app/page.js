@@ -553,10 +553,18 @@ function maison(sauve, equipe = etat.equipe) {
   bouton('Mes IA', mesIA, 'discret')
   const ici = ecranNo
   majCompteur().then(d => {
-    if (d && d.conseils.length && equipe.length && ecranNo === ici) {
-      blocConseil(d.conseils[0])
-    }
+    const conseil = d && d.conseils.find(x => x.cle !== 'fiche') // les 👎 : le tour s'en charge
+    if (conseil && equipe.length && ecranNo === ici) blocConseil(conseil)
   })
+  // l'image qui enseigne : les signes, et « j'ai remarqué… »
+  window.openspace.diagnostic().then(obs => {
+    if (ecranNo !== ici) return
+    poserSignes(obs)
+    if (!obs.length) return
+    dire(`Re-bonjour${prenom} ! J'ai remarqué ${obs.length > 1 ? obs.length + ' choses' : 'une chose'} dans ton équipe.`)
+    const tour = bouton('Faire le tour', () => tourOpenSpace(obs), 'discret')
+    actions.prepend(tour)
+  }).catch(() => {})
   if (equipe.length) bouton(equipe.some(c => !c.ia || c.ia === 'claude') ? 'Confier une tâche' : 'Mon équipe', () => choisirCollegue(), 'principal')
   if (zones) bouton('Embaucher un collègue', () => embaucher(), equipe.length ? 'discret' : 'principal')
   montrerPanneau()
@@ -653,10 +661,10 @@ function etapesEmbauche() {
   return emb.zoneImposee ? questions : [choixZone, ...questions]
 }
 
-function embaucher(zone) {
+function embaucher(zone, prerempli = {}) {
   const pieces = (etat.maison && etat.maison.pieces) || []
   if (!zone && pieces.length === 1) zone = pieces[0].cle
-  emb.poste = posteVide(zone)
+  emb.poste = { ...posteVide(zone), ...prerempli }
   emb.zoneImposee = Boolean(zone)
   emb.index = 0
   emb.relance = false
@@ -1450,6 +1458,50 @@ function conclureLabo(c, texte, r, gagnant) {
     bouton('Une autre tâche', () => ficheCollegue(c.zone, c.fichier), 'principal')
     montrerPanneau()
   }, 'principal')
+  montrerPanneau()
+}
+
+
+// ---------------------------------------------------------------------------
+//  « L'image qui enseigne » : l'open space est un diagnostic. Clawd marche
+//  jusqu'à ce qui cloche et le montre du doigt, une chose à la fois.
+// ---------------------------------------------------------------------------
+
+const SIGNE_DE = { difficulte: 'nuage', dort: 'dort', vide: 'pourvoir' }
+
+/** Les signes au-dessus des bureaux (et des zones vides). */
+function poserSignes(obs) {
+  S.definirSignes(obs.filter(o => SIGNE_DE[o.cle]).map(o => o.collegues.length
+    ? { type: SIGNE_DE[o.cle], collegue: o.zone + '|' + o.collegues[0].nom }
+    : { type: SIGNE_DE[o.cle], zone: o.zone }))
+}
+
+const RELECTEUR = {
+  mission: 'Relire et vérifier le travail des autres collègues',
+  critere: 'chaque erreur est signalée, avec l\'endroit précis et la correction proposée',
+}
+
+function tourOpenSpace(obs, i = 0) {
+  vider()
+  if (i >= obs.length) return maison(etat.maison)
+  const o = obs[i]
+  const seul = o.collegues.length === 1 ? o.collegues[0] : null
+  if (o.cle === 'relecteur') { S.clawdVers('bureau'); S.vue('ensemble') }
+  else { S.clawdVers(o.zone); seul ? S.vue('collegue', o.zone + '|' + seul.nom) : S.vue('piece', o.zone) }
+  S.humeur(['difficulte', 'dort', 'doublon', 'deborde'].includes(o.cle) ? 'sourcil' : 'note')
+  dire(o.texte)
+  preciser(`Le tour de l'open space : ${i + 1} sur ${obs.length}.`)
+  bouton('Retour à l\'open space', () => maison(etat.maison), 'discret')
+  if (o.cle === 'difficulte') bouton('Corriger sa fiche', () => ecranFiche(seul.zone, seul.fichier), 'discret')
+  if (o.cle === 'dort') {
+    bouton('Sa fiche', () => ecranFiche(seul.zone, seul.fichier), 'discret')
+    bouton('Le renvoyer', () => confirmerRenvoi(seul), 'discret')
+  }
+  if (o.cle === 'doublon') for (const c of o.collegues) bouton(`Fiche de ${c.nom}`, () => ecranFiche(c.zone, c.fichier), 'discret')
+  if (o.cle === 'relecteur') bouton('Embaucher un relecteur', () => embaucher(o.zone, RELECTEUR), 'discret')
+  if (o.cle === 'deborde') bouton('Voir cette équipe', () => choisirCollegue(o.zone), 'discret')
+  if (o.cle === 'vide') bouton('Embaucher ici', () => embaucher(o.zone), 'discret')
+  bouton(i + 1 < obs.length ? 'Suivant' : 'Fini', () => tourOpenSpace(obs, i + 1), 'principal')
   montrerPanneau()
 }
 
