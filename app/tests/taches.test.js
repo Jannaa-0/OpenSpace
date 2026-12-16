@@ -49,6 +49,9 @@ test('les options : agent, plafond, sans MCP ; écrire seulement si sa fiche le 
   assert.equal(lecteur[lecteur.indexOf('--permission-mode') + 1], 'default')
   const redacteur = T.argsDe({ fichier: 'redac', plafond: 0.5, ecrit: true })
   assert.equal(redacteur[redacteur.indexOf('--permission-mode') + 1], 'acceptEdits')
+  assert.ok(!redacteur.includes('--model'))
+  const labo = T.argsDe({ fichier: 'redac', plafond: 0.5, ecrit: false, modeleForce: 'sonnet' })
+  assert.equal(labo[labo.indexOf('--model') + 1], 'sonnet')
 })
 
 test('lancer : dans le dossier du chantier, la demande par l\'entrée standard', async () => {
@@ -75,6 +78,7 @@ test('le bilan : tokens, prix API, durée, refus ; le plafond atteint est reconn
   })
   const r = T.lireResultat({ sortie, duree: 5000 })
   assert.deepEqual([r.ok, r.jetons, r.coutUSD, r.duree, r.tours], [true, 2810, 0.0123, 4200, 3])
+  assert.deepEqual([r.lu, r.ecrit, r.relu], [2510, 300, 500])
   assert.deepEqual(r.refus, ['Bash', 'WebFetch'])
   const trop = T.lireResultat({ sortie: JSON.stringify({ is_error: true, subtype: 'error_max_budget_usd', result: '' }) })
   assert.equal(trop.raison, 'plafond')

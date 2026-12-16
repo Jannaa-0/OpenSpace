@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('openspace', {
   collegue: (zone, fichier) => ipcRenderer.invoke('openspace:collegue', zone, fichier),
   confierTache: demande => ipcRenderer.invoke('openspace:confierTache', demande),
   avisTache: (id, avis) => ipcRenderer.invoke('openspace:avisTache', id, avis),
+  labo: demande => ipcRenderer.invoke('openspace:labo', demande),
+  depenses: () => ipcRenderer.invoke('openspace:depenses'),
   ouvrirChantier: zone => ipcRenderer.invoke('openspace:ouvrirChantier', zone),
   ficheCollegue: (zone, fichier) => ipcRenderer.invoke('openspace:ficheCollegue', zone, fichier),
   corrigerFiche: (zone, fichier, motif, autre, ecrire) => ipcRenderer.invoke('openspace:corrigerFiche', zone, fichier, motif, autre, ecrire),

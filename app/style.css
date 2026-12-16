@@ -186,3 +186,18 @@ textarea.demande { width: 100%; box-sizing: border-box; resize: vertical; min-he
 .etiquette { display: block; font-weight: 800; color: var(--acc-fonce); font-size: 13px; margin: 6px 0 3px; }
 label.etiquette > span { display: block; margin-bottom: 3px; }
 label.etiquette input, label.etiquette textarea { width: 100%; box-sizing: border-box; font-weight: 400; color: inherit; }
+
+/* Les coûts : compteur du jour, conseils, labo */
+#compteur {
+  position: fixed; top: 12px; left: 12px; z-index: 5;
+  background: #fdfbf6; color: var(--acc-fonce); font: inherit; font-size: 13px; font-weight: 700;
+  border: 2px solid var(--ligne); border-left: 5px solid var(--acc); border-radius: 6px;
+  padding: 6px 12px; cursor: pointer; box-shadow: 2px 2px 0 var(--ombre, #0002);
+}
+#bandeau:not([hidden]) ~ #compteur { top: 46px; }
+.conseil { display: flex; gap: 10px; align-items: center; justify-content: space-between; background: #fff7d9; border: 1px solid #ecd98f; border-radius: 8px; padding: 8px 10px; margin: 6px 0; font-size: 13px; line-height: 1.4; }
+.conseil .bouton { flex: none; padding: 5px 10px; font-size: 12px; }
+.labo { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 4px 0 8px; }
+.labo-colonne strong { display: block; color: var(--acc-fonce); font-size: 15px; }
+.labo-chiffres { font-size: 12px; font-weight: 700; margin: 2px 0 4px; }
+.labo .rendu { max-height: 180px; margin: 0; }

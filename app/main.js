@@ -11,6 +11,7 @@ const ia = require('./connecteurs')
 const claudeCode = require('./claude-code')
 const taches = require('./taches')
 const fiches = require('./fiches')
+const couts = require('./couts')
 
 // Sur Mac, une appli ouverte depuis le Finder ne reçoit pas le PATH du
 // Terminal : sans lui, Claude Code est « introuvable ». On le récupère
@@ -276,11 +277,54 @@ ipcMain.handle('openspace:confierTache', async (_e, demande) => {
     const r = taches.lireResultat(await taches.lancer(cheminClaude, prep.plan, prep.demande))
     const fichiers = taches.changements(avant, taches.photo(prep.plan.dossier)).slice(0, 30)
     const id = taches.noterDansCarnet(racine(), prep.plan, prep.demande, r)
-    return { ...r, id, fichiers, plan: { nom: prep.plan.nom, modele: prep.plan.modele, plafond: prep.plan.plafond } }
+    const carnet = taches.lireCarnet(racine())
+    return {
+      ...r, id, fichiers, plan: { nom: prep.plan.nom, modele: prep.plan.modele, plafond: prep.plan.plafond },
+      habitude: couts.habitude(carnet, prep.plan.zone, prep.plan.fichier, id, r.jetons),
+      conseils: couts.conseils(carnet, equipeActuelle()),
+    }
   } catch (e) {
     return { ok: false, raison: 'erreur', detail: String(e && e.message || e).slice(0, 200) }
   } finally {
     tacheEnCours = false
+  }
+})
+
+// Le labo : la même demande à Haiku puis à Sonnet, sans rien écrire, pour comparer.
+ipcMain.handle('openspace:labo', async (_e, demande) => {
+  if (tacheEnCours) return { ok: false, raison: 'occupe' }
+  const d = demande && typeof demande === 'object' ? demande : {}
+  const etat = arbo.lireEtat(racine())
+  const prep = taches.preparer(racine(), etat, agents.lireEquipe(racine(), etat),
+    { zone: textes(d.zone), fichier: textes(d.fichier), demande: textes(d.demande) })
+  if (!prep.ok) return prep
+  await etatClaude()
+  if (!cheminClaude) return { ok: false, raison: 'absent' }
+  tacheEnCours = true
+  try {
+    const res = {}
+    for (const modele of ['haiku', 'sonnet']) {
+      const plan = { ...prep.plan, modele, modeleForce: modele, plafond: taches.PLAFOND[modele], ecrit: false, labo: true }
+      const r = taches.lireResultat(await taches.lancer(cheminClaude, plan, prep.demande))
+      taches.noterDansCarnet(racine(), plan, prep.demande, r)
+      res[modele] = r
+    }
+    return { ok: true, ...res, comparaison: couts.comparer(res.haiku, res.sonnet), actuel: prep.plan.modele }
+  } catch (e) {
+    return { ok: false, raison: 'erreur', detail: String(e && e.message || e).slice(0, 200) }
+  } finally {
+    tacheEnCours = false
+  }
+})
+
+// « Mes dépenses » : le compteur du jour, chaque collègue, et les conseils de Clawd.
+ipcMain.handle('openspace:depenses', () => {
+  const carnet = taches.lireCarnet(racine())
+  const equipe = equipeActuelle()
+  return {
+    jour: couts.duJour(carnet),
+    equipe: equipe.map(c => ({ zone: c.zone, fichier: c.fichier, nom: c.nom, modele: c.modele === 'sonnet' ? 'sonnet' : 'haiku', ia: c.ia, cumul: taches.cumul(carnet, c.zone, c.fichier) })),
+    conseils: couts.conseils(carnet, equipe),
   }
 })
 

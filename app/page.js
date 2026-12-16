@@ -46,7 +46,10 @@ function preciser(texte) {
   indice.textContent = texte || ''
 }
 
+let ecranNo = 0 // change à chaque écran : une réponse tardive ne dessine pas sur le suivant
 function vider() {
+  ecranNo++
+  if (!etat.maison) $('compteur').hidden = true
   zone.replaceChildren()
   actions.replaceChildren()
   preciser('')
@@ -548,6 +551,12 @@ function maison(sauve, equipe = etat.equipe) {
     poser()
   }, 'discret')
   bouton('Mes IA', mesIA, 'discret')
+  const ici = ecranNo
+  majCompteur().then(d => {
+    if (d && d.conseils.length && equipe.length && ecranNo === ici) {
+      blocConseil(d.conseils[0])
+    }
+  })
   if (equipe.length) bouton(equipe.some(c => !c.ia || c.ia === 'claude') ? 'Confier une tâche' : 'Mon équipe', () => choisirCollegue(), 'principal')
   if (zones) bouton('Embaucher un collègue', () => embaucher(), equipe.length ? 'discret' : 'principal')
   montrerPanneau()
@@ -882,14 +891,14 @@ function choisirCollegue(zoneVoulue) {
   montrerPanneau()
 }
 
-async function ficheCollegue(zoneCle, fichier, reproche = '') {
+async function ficheCollegue(zoneCle, fichier, reproche = '', labo = false) {
   vider()
   const c = await window.openspace.collegue(zoneCle, fichier)
   if (!c) return choisirCollegue()
   S.clawdVers(zoneCle)
   S.vue('collegue', cleCollegue(c))
   S.humeur(reproche ? 'sourcil' : 'note')
-  dire(reproche || `Qu'est-ce que tu confies à ${c.nom} ?`)
+  dire(reproche || (labo ? `Écris une demande typique pour ${c.nom}, puis « Comparer Haiku et Sonnet ».` : `Qu'est-ce que tu confies à ${c.nom} ?`))
 
   const lignes = [
     ['Sa mission', c.mission || '(non précisée)'],
@@ -910,16 +919,18 @@ async function ficheCollegue(zoneCle, fichier, reproche = '') {
 
   bouton('Retour', () => { tache.brouillon = ''; maison(etat.maison) }, 'discret')
   bouton('Sa fiche', () => { tache.brouillon = champ.value; ecranFiche(zoneCle, fichier) }, 'discret')
-  bouton('Lancer', () => {
+  // la demande d'abord : le flou est refusé, sans dépenser de token
+  const verifiee = () => {
     const texte = champ.value.trim()
     tache.brouillon = texte
-    if (EMB.estFloue(texte)) {
-      return ficheCollegue(zoneCle, fichier, texte
-        ? `C'est un peu court pour ${c.nom}. Précise ce qu'il doit faire, sur quoi, et ce que tu attends.`
-        : `Écris d'abord ce que tu demandes à ${c.nom}.`)
-    }
-    lancerTache(c, texte)
-  }, 'principal')
+    if (!EMB.estFloue(texte)) return texte
+    ficheCollegue(zoneCle, fichier, texte
+      ? `C'est un peu court pour ${c.nom}. Précise ce qu'il doit faire, sur quoi, et ce que tu attends.`
+      : `Écris d'abord ce que tu demandes à ${c.nom}.`, labo)
+    return ''
+  }
+  bouton('Comparer Haiku et Sonnet', () => { const t = verifiee(); if (t) ecranLabo(c, t) }, labo ? 'principal' : 'discret')
+  bouton('Lancer', () => { const t = verifiee(); if (t) lancerTache(c, t) }, labo ? 'discret' : 'principal')
   montrerPanneau()
   champ.focus()
 }
@@ -977,7 +988,7 @@ function bilanTache(c, r, texte = '') {
   if (r.texte) {
     const rendu = document.createElement('div')
     rendu.className = 'rendu'
-    rendu.textContent = r.texte
+    rendu.textContent = lisible(r.texte)
     zone.append(rendu)
   }
   const lignes = []
@@ -991,7 +1002,11 @@ function bilanTache(c, r, texte = '') {
     lignes.push(['Comparé à avant', `${nombre(avant.jetons)} → ${nombre(r.jetons)} tokens · ${Math.max(1, Math.round(avant.duree / 1000))} s → ${Math.max(1, Math.round(r.duree / 1000))} s`])
   }
   tache.dernier = { zone: c.zone, fichier: c.fichier, texte, jetons: r.jetons, duree: r.duree }
+  lignes.splice(1, 0, ...lignesCout(c, r))
   zone.append(ficheDl(lignes))
+  const conseil = (r.conseils || []).find(x => x.zone === c.zone && x.fichier === c.fichier) || (r.conseils || [])[0]
+  if (conseil && conseil.cle !== 'fiche') blocConseil(conseil, false) // les 👎 ont leur propre parcours
+  majCompteur()
 
   const avis = oui => async () => {
     await window.openspace.avisTache(r.id, oui ? 'bien' : 'pasbien')
@@ -1250,6 +1265,189 @@ function confirmerRenvoi(c) {
       ecranFiche(c.zone, back.fichier)
     }, 'discret')
     bouton('Retour à l\'open space', () => maison(etat.maison), 'principal')
+    montrerPanneau()
+  }, 'principal')
+  montrerPanneau()
+}
+
+
+// ---------------------------------------------------------------------------
+//  Les comparaisons de coût qui marquent : le compteur du jour, « Mes
+//  dépenses », les conseils de Clawd (sans IA), et le labo Haiku / Sonnet.
+// ---------------------------------------------------------------------------
+
+/** Une réponse lisible : sans les symboles de mise en forme (**gras**, ## titres, `code`). */
+const lisible = t => String(t || '')
+  .replace(/^#{1,6}\s+/gm, '')
+  .replace(/\*\*(.+?)\*\*/g, '$1')
+  .replace(/`([^`\n]+)`/g, '$1')
+  .replace(/^\s*[-*]\s+/gm, '• ')
+
+const fois = r => r >= 10 ? Math.round(r).toString() : r.toLocaleString('fr-FR', { maximumFractionDigits: 1 })
+
+/** Le compteur du jour, en haut à gauche. Un clic ouvre « Mes dépenses ». */
+async function majCompteur() {
+  const b = $('compteur')
+  let d = null
+  try { d = await window.openspace.depenses() } catch { /* rien */ }
+  if (!d || !etat.maison) { b.hidden = true; return null }
+  b.hidden = !d.jour.taches
+  b.textContent = `Aujourd'hui : ${d.jour.taches} tâche${d.jour.taches > 1 ? 's' : ''} · ${nombre(d.jour.jetons)} tokens · ${dollars(d.jour.coutUSD)} ›`
+  b.onclick = () => { if (!tache.enCours) mesDepenses() }
+  return d
+}
+
+/** Un conseil de Clawd, avec son bouton s'il en a un. */
+function blocConseil(c, avecBouton = true) {
+  const b = document.createElement('div')
+  b.className = 'conseil'
+  const t = document.createElement('span'); t.textContent = '💡 ' + c.texte
+  b.append(t)
+  if (avecBouton && (c.cle === 'fiche' || c.cle === 'haiku')) {
+    const go = document.createElement('button')
+    go.type = 'button'; go.className = 'bouton'
+    go.textContent = c.cle === 'fiche' ? 'Corriger sa fiche' : 'Ouvrir le labo'
+    go.addEventListener('click', () => c.cle === 'fiche' ? ecranFiche(c.zone, c.fichier) : ficheCollegue(c.zone, c.fichier, '', true))
+    b.append(go)
+  }
+  zone.append(b)
+}
+
+async function mesDepenses() {
+  vider()
+  S.vue('ensemble')
+  S.humeur('note')
+  const d = await window.openspace.depenses()
+  dire(d.jour.taches ? `Aujourd'hui, ton équipe a utilisé ${nombre(d.jour.jetons)} tokens.` : 'Aucune tâche aujourd\'hui.')
+  const lignes = [['Aujourd\'hui', `${d.jour.taches} tâche${d.jour.taches > 1 ? 's' : ''} · ${nombre(d.jour.jetons)} tokens · ${dollars(d.jour.coutUSD)}`]]
+  for (const c of d.equipe) {
+    const k = c.cumul
+    lignes.push([c.nom, k.taches
+      ? `${k.taches} tâche${k.taches > 1 ? 's' : ''} · ${nombre(k.jetons)} tokens · ${dollars(k.coutUSD)} · 👍 ${k.bien} · 👎 ${k.pasbien} · ${c.modele === 'sonnet' ? 'Sonnet' : 'Haiku'}`
+      : `aucune tâche pour l'instant · ${c.modele === 'sonnet' ? 'Sonnet' : 'Haiku'}`])
+  }
+  zone.append(ficheDl(lignes))
+  for (const c of d.conseils) blocConseil(c)
+  preciser(`Prix API : ce que paierait quelqu'un qui utilise une clé API. Toi, c'est ${quiPaie()}.`)
+  bouton('Retour à l\'open space', () => maison(etat.maison), 'principal')
+  montrerPanneau()
+}
+
+/** Les lignes du bilan qui apprennent : lu / écrit, et « comparé à d'habitude ». */
+function lignesCout(c, r) {
+  const l = []
+  l.push(['Lu / écrit', `il a lu ${nombre(r.lu)} tokens${r.relu ? ` (dont ${nombre(r.relu)} retrouvés en mémoire, moins chers)` : ''} et en a écrit ${nombre(r.ecrit)}`])
+  const h = r.habitude
+  if (h) {
+    l.push(['D\'habitude', h.ratio >= 1.5 ? `${fois(h.ratio)}× plus que d'habitude pour ${c.nom}`
+      : h.ratio <= 0.67 ? `${fois(1 / h.ratio)}× moins que d'habitude pour ${c.nom}`
+      : `comme d'habitude (${nombre(h.moyenne)} tokens en moyenne)`])
+  }
+  return l
+}
+
+// ----- Le labo : la même demande à Haiku puis à Sonnet ---------------------
+
+function ecranLabo(c, texte) {
+  vider()
+  S.vue('collegue', cleCollegue(c))
+  S.humeur('note')
+  dire('On compare Haiku et Sonnet sur ta demande ?')
+  zone.append(ficheDl([
+    ['Ta demande', texte],
+    ['Comment', 'la même demande à Haiku, puis à Sonnet. Pour comparer, ils répondent sans créer de fichier.'],
+    ['Plafond', `0,10 $ + 0,50 $ au prix API, ${quiPaie()}`],
+  ]))
+  bouton('Annuler', () => ficheCollegue(c.zone, c.fichier), 'discret')
+  bouton('Lancer la comparaison', () => lancerLabo(c, texte), 'principal')
+  montrerPanneau()
+}
+
+async function lancerLabo(c, texte) {
+  vider()
+  tache.enCours = true
+  S.collegueTravaille(cleCollegue(c), true)
+  S.humeur('content')
+  dire(`${c.nom} essaie avec Haiku, puis avec Sonnet…`)
+  const debut = Date.now()
+  const compteur = setInterval(() => preciser(`Deux tâches à la suite : ça peut prendre quelques minutes. ${Math.round((Date.now() - debut) / 1000)} s…`), 1000)
+  montrerPanneau()
+  let r
+  try {
+    r = await window.openspace.labo({ zone: c.zone, fichier: c.fichier, demande: texte })
+  } catch {
+    r = { ok: false, raison: 'erreur' }
+  } finally {
+    clearInterval(compteur)
+    tache.enCours = false
+    S.collegueTravaille(cleCollegue(c), false)
+    majCompteur()
+  }
+  resultatLabo(c, texte, r)
+}
+
+function colonneLabo(titre, r) {
+  const col = document.createElement('div')
+  col.className = 'labo-colonne'
+  const h = document.createElement('strong'); h.textContent = titre
+  const rendu = document.createElement('div'); rendu.className = 'rendu'
+  rendu.textContent = lisible(r.texte) || (r.ok ? '(réponse vide)' : 'Il n\'a pas pu finir.')
+  const chiffres = document.createElement('div'); chiffres.className = 'labo-chiffres'
+  chiffres.textContent = `${dollars(r.coutUSD)} · ${nombre(r.jetons)} tokens · ${Math.max(1, Math.round(r.duree / 1000))} s`
+  col.append(h, chiffres, rendu)
+  return col
+}
+
+function resultatLabo(c, texte, r) {
+  vider()
+  if (!r.ok) {
+    S.humeur('sourcil')
+    dire(raisonEchec(r, c))
+    bouton('Retour', () => ficheCollegue(c.zone, c.fichier), 'principal')
+    return montrerPanneau()
+  }
+  const k = r.comparaison
+  S.humeur('joie')
+  dire(k.ratioCout >= 1
+    ? `Sonnet a coûté ${fois(k.ratioCout)}× plus cher que Haiku.`
+    : `Ici, Sonnet a coûté moins cher que Haiku (${fois(1 / k.ratioCout)}×).`)
+  const grille = document.createElement('div')
+  grille.className = 'labo'
+  grille.append(colonneLabo('Haiku', r.haiku), colonneLabo('Sonnet', r.sonnet))
+  zone.append(grille)
+  preciser(`${k.plusRapide === 'haiku' ? 'Haiku' : 'Sonnet'} a été plus rapide de ${k.ecartSecondes} s. Lequel a le mieux répondu ?`)
+  const choisir = gagnant => () => conclureLabo(c, texte, r, gagnant)
+  bouton('Haiku', choisir('haiku'), 'discret')
+  bouton('Pareil', choisir('pareil'), 'discret')
+  bouton('Sonnet', choisir('sonnet'), 'discret')
+  montrerPanneau()
+}
+
+function conclureLabo(c, texte, r, gagnant) {
+  vider()
+  const vers = gagnant === 'sonnet' ? 'sonnet' : 'haiku'
+  const ratio = fois(Math.max(1, r.comparaison.ratioCout))
+  if (vers === r.actuel) {
+    S.humeur('joie')
+    dire(`${c.nom} est déjà sur ${vers === 'sonnet' ? 'Sonnet' : 'Haiku'} : c'est le bon cerveau pour ce genre de tâche.`)
+    bouton('Retour à l\'open space', () => maison(etat.maison), 'discret')
+    bouton('Une autre tâche', () => ficheCollegue(c.zone, c.fichier), 'principal')
+    return montrerPanneau()
+  }
+  S.humeur('note')
+  dire(vers === 'haiku'
+    ? `Alors Haiku suffit pour ce genre de tâche, ${ratio}× moins cher. Je passe ${c.nom} sur Haiku ?`
+    : `Sonnet vaut le coup ici. Je passe ${c.nom} sur Sonnet ? Chaque tâche coûtera environ ${ratio}× plus.`)
+  bouton('Non, on garde', () => ficheCollegue(c.zone, c.fichier), 'discret')
+  const go = bouton(vers === 'haiku' ? 'Oui, sur Haiku' : 'Oui, sur Sonnet', async () => {
+    go.disabled = true
+    const res = await window.openspace.modifierFiche(c.zone, c.fichier, { modele: vers })
+    vider()
+    S.humeur(res.ok ? 'joie' : 'sourcil')
+    dire(res.ok ? `C'est fait : ${c.nom} travaille maintenant avec ${vers === 'sonnet' ? 'Sonnet' : 'Haiku'}.` : 'Oups, je n\'ai pas pu changer sa fiche.')
+    if (res.ok && res.ecart.length) blocEcart(res.ecart)
+    bouton('Retour à l\'open space', () => maison(etat.maison), 'discret')
+    bouton('Une autre tâche', () => ficheCollegue(c.zone, c.fichier), 'principal')
     montrerPanneau()
   }, 'principal')
   montrerPanneau()

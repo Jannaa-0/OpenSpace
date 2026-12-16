@@ -76,6 +76,7 @@ function argsDe(plan) {
     // l'enferme dans le dossier de travail (le chantier). Sinon : rien sans demander,
     // et comme personne ne peut répondre, toute action risquée est refusée.
     '--permission-mode', plan.ecrit ? 'acceptEdits' : 'default',
+    ...(plan.modeleForce ? ['--model', plan.modeleForce] : []), // le labo compare Haiku et Sonnet
   ]
 }
 
@@ -133,19 +134,23 @@ function lireResultat(brut) {
   if (!j) {
     return {
       ok: false, raison: brut.absent ? 'absent' : brut.arretee ? 'delai' : 'illisible',
-      texte: '', jetons: 0, coutUSD: 0, duree: brut.duree || 0, tours: 0, refus: [],
+      texte: '', jetons: 0, lu: 0, ecrit: 0, relu: 0, coutUSD: 0, duree: brut.duree || 0, tours: 0, refus: [],
     }
   }
   const u = j.usage || {}
-  const jetons = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0)
-    + (u.cache_read_input_tokens || 0) + (u.output_tokens || 0)
+  // « lu » : tout ce que Claude a dû lire (sa fiche, ses consignes, les fichiers…),
+  // dont « relu » : ce qu'il a retrouvé dans sa mémoire de la tâche d'avant (moins cher).
+  const relu = u.cache_read_input_tokens || 0
+  const lu = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + relu
+  const ecrit = u.output_tokens || 0
+  const jetons = lu + ecrit
   const refus = [...new Set((j.permission_denials || []).map(d => String(d.tool_name || d.toolName || 'outil')))]
   const plafond = /budget/i.test(String(j.subtype || '') + String(j.terminal_reason || ''))
   return {
     ok: !j.is_error,
     raison: j.is_error ? (plafond ? 'plafond' : 'erreur') : '',
     texte: String(j.result || '').slice(0, MAX_REPONSE),
-    jetons,
+    jetons, lu, ecrit, relu,
     coutUSD: Number(j.total_cost_usd) || 0,
     duree: Number(j.duration_ms) || brut.duree || 0,
     tours: Number(j.num_turns) || 0,
@@ -177,8 +182,9 @@ function noterDansCarnet(racine, plan, demande, r, date = new Date().toISOString
   const id = date + '-' + Math.random().toString(36).slice(2, 7)
   carnet.taches.push({
     id, date, zone: plan.zone, fichier: plan.fichier, modele: plan.modele,
-    demande: demande.slice(0, 200), ok: r.ok, jetons: r.jetons, coutUSD: r.coutUSD,
-    duree: r.duree, refus: r.refus.length, avis: '',
+    demande: demande.slice(0, 200), ok: r.ok, jetons: r.jetons, lu: r.lu || 0, ecrit: r.ecrit || 0,
+    relu: r.relu || 0, coutUSD: r.coutUSD, duree: r.duree, refus: r.refus.length, avis: '',
+    ...(plan.labo ? { labo: true } : {}),
   })
   ecrireCarnet(racine, carnet)
   return id
