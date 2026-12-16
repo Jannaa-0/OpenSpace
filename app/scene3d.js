@@ -477,7 +477,7 @@
       const k = Math.min(1, t0 / duree)
       g.scale.set(1 - 0.15 * k, Math.max(0.01, 1 - k), 1 - 0.15 * k)
       if (k >= 1) {
-        scene.remove(g)
+        if (g.parent) g.parent.remove(g) // un collègue est rangé dans sa pièce, pas dans la scène
         g.traverse(o => {
           if (o.material) {
             if (o.material.map) o.material.map.dispose()

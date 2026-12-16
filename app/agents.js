@@ -279,4 +279,7 @@ function lireEquipe(racine, etat) {
   return equipe
 }
 
-module.exports = { normaliser, slug, outilsDe, planifier, embaucher, lireEquipe, contenu }
+module.exports = {
+  normaliser, slug, outilsDe, planifier, embaucher, lireEquipe, contenu,
+  ligne, yaml, DOSSIER_AGENTS, PHRASE_INTERDIT, REPERE_NOM,
+}

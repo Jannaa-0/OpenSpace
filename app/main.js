@@ -10,6 +10,7 @@ const agents = require('./agents')
 const ia = require('./connecteurs')
 const claudeCode = require('./claude-code')
 const taches = require('./taches')
+const fiches = require('./fiches')
 
 // Sur Mac, une appli ouverte depuis le Finder ne reçoit pas le PATH du
 // Terminal : sans lui, Claude Code est « introuvable ». On le récupère
@@ -284,6 +285,57 @@ ipcMain.handle('openspace:confierTache', async (_e, demande) => {
 })
 
 ipcMain.handle('openspace:avisTache', (_e, id, avis) => taches.donnerAvis(racine(), textes(id), textes(avis)))
+
+// ---------------------------------------------------------------------------
+//  La fiche d'un collègue : voir, corriger après un 👎, modifier, renvoyer
+//  (voir fiches.js). Rien d'écrit sans clic ; l'ancienne version est gardée.
+// ---------------------------------------------------------------------------
+
+function trouverFiche(zone, fichier) {
+  return fiches.trouver(racine(), arbo.lireEtat(racine()), textes(zone), textes(fichier))
+}
+const equipeActuelle = () => agents.lireEquipe(racine(), arbo.lireEtat(racine()))
+
+ipcMain.handle('openspace:ficheCollegue', (_e, zone, fichier) => {
+  const t = trouverFiche(zone, fichier)
+  if (!t.ok) return t
+  return { ok: true, vue: fiches.vue(t.texte), chemin: t.relatif, contenu: t.texte, motifs: fiches.MOTIFS }
+})
+
+ipcMain.handle('openspace:corrigerFiche', (_e, zone, fichier, motif, autre, ecrire) => {
+  const t = trouverFiche(zone, fichier)
+  if (!t.ok) return t
+  const r = fiches.corriger(t.texte, textes(motif), textes(autre))
+  if (!r.ok) return r
+  if (ecrire === true) fiches.remplacer(racine(), t, r.texte)
+  return { ok: true, ecrit: ecrire === true, explication: r.explication, ecart: fiches.ecart(t.texte, r.texte) }
+})
+
+ipcMain.handle('openspace:modifierFiche', (_e, zone, fichier, champs) => {
+  const t = trouverFiche(zone, fichier)
+  if (!t.ok) return t
+  const r = fiches.modifier(t.texte, champs)
+  if (!r.ok) return r
+  const ec = fiches.ecart(t.texte, r.texte)
+  if (ec.length) fiches.remplacer(racine(), t, r.texte)
+  return { ok: true, ecart: ec, attention: r.attention }
+})
+
+ipcMain.handle('openspace:annulerFiche', (_e, zone, fichier) => {
+  const t = trouverFiche(zone, fichier)
+  return t.ok ? fiches.annuler(racine(), t) : t
+})
+
+ipcMain.handle('openspace:renvoyer', (_e, zone, fichier) => {
+  const t = trouverFiche(zone, fichier)
+  if (!t.ok) return t
+  return { ...fiches.renvoyer(racine(), t), equipe: equipeActuelle() }
+})
+
+ipcMain.handle('openspace:reembaucher', (_e, zone, archive) => {
+  const r = fiches.reembaucher(racine(), arbo.lireEtat(racine()), textes(zone), textes(archive))
+  return r.ok ? { ...r, equipe: equipeActuelle() } : r
+})
 
 // Le dossier du chantier d'une zone (là où le collègue a rangé son travail)
 ipcMain.handle('openspace:ouvrirChantier', (_e, zone) => {

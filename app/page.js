@@ -548,7 +548,7 @@ function maison(sauve, equipe = etat.equipe) {
     poser()
   }, 'discret')
   bouton('Mes IA', mesIA, 'discret')
-  if (equipe.some(c => !c.ia || c.ia === 'claude')) bouton('Confier une tâche', () => choisirCollegue(), 'principal')
+  if (equipe.length) bouton(equipe.some(c => !c.ia || c.ia === 'claude') ? 'Confier une tâche' : 'Mon équipe', () => choisirCollegue(), 'principal')
   if (zones) bouton('Embaucher un collègue', () => embaucher(), equipe.length ? 'discret' : 'principal')
   montrerPanneau()
 }
@@ -867,14 +867,13 @@ function choisirCollegue(zoneVoulue) {
     const parClaude = !c.ia || c.ia === 'claude'
     detail.textContent = parClaude
       ? `${nomZone(c.zone)} · ${c.mission || 'sans mission écrite'}`
-      : 'Travaille avec une autre IA : bientôt disponible ici.'
+      : 'Travaille avec une autre IA : les tâches arrivent bientôt ici.'
     const boutons = document.createElement('span')
-    if (parClaude) {
-      const b = document.createElement('button')
-      b.type = 'button'; b.className = 'bouton principal'; b.textContent = 'Lui confier une tâche'
-      b.addEventListener('click', () => ficheCollegue(c.zone, c.fichier))
-      boutons.append(b)
-    }
+    const b = document.createElement('button')
+    b.type = 'button'; b.className = 'bouton' + (parClaude ? ' principal' : '')
+    b.textContent = parClaude ? 'Lui confier une tâche' : 'Sa fiche'
+    b.addEventListener('click', () => parClaude ? ficheCollegue(c.zone, c.fichier) : ecranFiche(c.zone, c.fichier))
+    boutons.append(b)
     ligne.append(nom, detail, boutons)
     zone.append(ligne)
   }
@@ -910,6 +909,7 @@ async function ficheCollegue(zoneCle, fichier, reproche = '') {
   preciser(`Dis-lui quoi faire, sur quoi, et ce que tu attends. Plafond : ${c.plafond.toLocaleString('fr-FR', { minimumFractionDigits: 2 })} $ au prix API, ${quiPaie()}.`)
 
   bouton('Retour', () => { tache.brouillon = ''; maison(etat.maison) }, 'discret')
+  bouton('Sa fiche', () => { tache.brouillon = champ.value; ecranFiche(zoneCle, fichier) }, 'discret')
   bouton('Lancer', () => {
     const texte = champ.value.trim()
     tache.brouillon = texte
@@ -945,7 +945,7 @@ async function lancerTache(c, texte) {
     tache.enCours = false
     S.collegueTravaille(cleCollegue(c), false)
   }
-  bilanTache(c, r)
+  bilanTache(c, r, texte)
 }
 
 const ECHECS = {
@@ -958,7 +958,7 @@ const ECHECS = {
 }
 const raisonEchec = (r, c) => (ECHECS[r.raison] || (() => `Oups, ${c.nom} n'a pas pu finir.`))(c)
 
-function bilanTache(c, r) {
+function bilanTache(c, r, texte = '') {
   vider()
   if (!r.ok && !r.jetons) { // rien n'a tourné
     S.humeur('sourcil')
@@ -986,21 +986,272 @@ function bilanTache(c, r) {
   lignes.push(['Prix API', `${dollars(r.coutUSD)}, ${quiPaie()}`])
   lignes.push(['Durée', `${Math.max(1, Math.round(r.duree / 1000))} s · ${r.tours} étape${r.tours > 1 ? 's' : ''}`])
   if (r.refus && r.refus.length) lignes.push(['Interdit par sa fiche', `il a voulu utiliser ${r.refus.join(', ')} : refusé`])
+  const avant = tache.dernier
+  if (avant && avant.zone === c.zone && avant.fichier === c.fichier && avant.texte === texte && r.ok) {
+    lignes.push(['Comparé à avant', `${nombre(avant.jetons)} → ${nombre(r.jetons)} tokens · ${Math.max(1, Math.round(avant.duree / 1000))} s → ${Math.max(1, Math.round(r.duree / 1000))} s`])
+  }
+  tache.dernier = { zone: c.zone, fichier: c.fichier, texte, jetons: r.jetons, duree: r.duree }
   zone.append(ficheDl(lignes))
 
   const avis = oui => async () => {
     await window.openspace.avisTache(r.id, oui ? 'bien' : 'pasbien')
-    vider()
-    S.humeur(oui ? 'joie' : 'content')
-    dire(oui ? 'Noté ! Bon travail d\'équipe.' : `Noté. Bientôt, je t'aiderai à resserrer la fiche de ${c.nom}.`)
-    if (r.fichiers && r.fichiers.length) bouton('Ouvrir le dossier', () => window.openspace.ouvrirChantier(c.zone), 'discret')
-    bouton('Retour à l\'open space', () => maison(etat.maison), 'discret')
-    bouton('Une autre tâche', () => ficheCollegue(c.zone, c.fichier), 'principal')
-    montrerPanneau()
+    if (oui) finAvis(c, texte, r, true)
+    else pourquoiPasBien(c, texte, r)
   }
   preciser('C\'était bien fait ?')
   bouton('👎 Pas bien fait', avis(false), 'discret')
   bouton('👍 Bien fait', avis(true), 'principal')
+  montrerPanneau()
+}
+
+
+// ---------------------------------------------------------------------------
+//  La fiche d'un collègue. Il se comporte comme le dit sa fiche : quand il a
+//  mal travaillé, on corrige sa fiche (sans IA, 0 token), avant / après.
+// ---------------------------------------------------------------------------
+
+/** Les lignes enlevées et ajoutées, en rouge et vert. */
+function blocEcart(ecart) {
+  const b = document.createElement('div')
+  b.className = 'ecart'
+  for (const { signe, ligne } of ecart) {
+    const l = document.createElement('div')
+    l.className = signe === '+' ? 'plus' : 'moins'
+    l.textContent = (signe === '+' ? '+ ' : '− ') + ligne.replace(/^-\s*/, '')
+    b.append(l)
+  }
+  zone.append(b)
+}
+
+const ERREUR_FICHE = {
+  deja: 'Sa fiche le dit déjà. Le problème vient sûrement d\'ailleurs : choisis une autre raison.',
+  floue: 'Écris une vraie règle, avec un verbe : « Cite toujours la page du cours », par exemple.',
+  passerelle: 'Ce collègue fait travailler une autre IA : ce réglage ne le concerne pas.',
+  mission: 'Sa mission est trop floue : commence par un verbe et dis sur quoi il travaille.',
+  existe: 'Quelqu\'un porte déjà ce nom dans la zone : je ne peux pas le réembaucher.',
+}
+
+/** Après un 👎 : qu'est-ce qui n'allait pas ? */
+async function pourquoiPasBien(c, texte, r, reproche = '') {
+  vider()
+  const f = await window.openspace.ficheCollegue(c.zone, c.fichier)
+  if (!f.ok) return maison(etat.maison)
+  S.vue('collegue', cleCollegue(c))
+  S.humeur(reproche ? 'sourcil' : 'note')
+  dire(reproche || 'Qu\'est-ce qui n\'allait pas ?')
+  preciser(`Un collègue fait ce que dit sa fiche. On va la corriger, sans dépenser de token.`)
+  const refusEcrire = (r.refus || []).some(o => o === 'Write' || o === 'Edit')
+  const motifs = f.motifs.filter(([cle]) => cle !== 'fichier' || (!f.vue.ecrit || refusEcrire))
+  const grille = grilleOptions()
+  const champ = document.createElement('input')
+  champ.type = 'text'; champ.maxLength = EMB.MAX_TEXTE; champ.hidden = true
+  champ.placeholder = 'La règle qu\'il aurait dû suivre (ex. : Cite toujours la page du cours)'
+  for (const [cle, libelle] of motifs) {
+    const b = document.createElement('button')
+    b.type = 'button'; b.className = 'option'; b.textContent = libelle
+    b.addEventListener('click', () => {
+      if (cle !== 'autre') return apercuCorrection(c, texte, r, cle, '')
+      for (const x of grille.children) x.setAttribute('aria-pressed', String(x === b))
+      champ.hidden = false; champ.focus()
+      ok.hidden = false
+    })
+    grille.append(b)
+  }
+  zone.append(champ)
+  champ.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ok.click() } })
+  bouton('Passer', () => finAvis(c, texte, r, false), 'discret')
+  const ok = bouton('Voir la correction', () => apercuCorrection(c, texte, r, 'autre', champ.value), 'principal')
+  ok.hidden = true
+  montrerPanneau()
+}
+
+async function apercuCorrection(c, texte, r, motif, autre) {
+  const res = await window.openspace.corrigerFiche(c.zone, c.fichier, motif, autre, false)
+  if (!res.ok) return pourquoiPasBien(c, texte, r, ERREUR_FICHE[res.raison] || 'Oups, je n\'arrive pas à lire sa fiche.')
+  vider()
+  S.humeur('note')
+  dire('Voilà ce que je change dans sa fiche.')
+  blocEcart(res.ecart)
+  preciser(res.explication)
+  bouton('Non, autre chose', () => pourquoiPasBien(c, texte, r), 'discret')
+  const go = bouton('Corriger sa fiche', async () => {
+    go.disabled = true
+    const fait = await window.openspace.corrigerFiche(c.zone, c.fichier, motif, autre, true)
+    if (!fait.ok) return pourquoiPasBien(c, texte, r, ERREUR_FICHE[fait.raison] || 'Oups, je n\'ai pas pu écrire sa fiche.')
+    apresCorrection(c, texte, fait)
+  }, 'principal')
+  montrerPanneau()
+}
+
+function apresCorrection(c, texte, fait) {
+  vider()
+  S.humeur('joie')
+  dire('C\'est corrigé ! On vérifie avec la même tâche ?')
+  preciser(`${fait.explication} Tu verras la différence de résultat, et de coût.`)
+  bouton('Annuler la correction', async () => {
+    await window.openspace.annulerFiche(c.zone, c.fichier)
+    vider(); S.humeur('content')
+    dire('C\'est annulé : sa fiche est revenue comme avant.')
+    bouton('Retour à l\'open space', () => maison(etat.maison), 'discret')
+    bouton('Voir sa fiche', () => ecranFiche(c.zone, c.fichier), 'principal')
+    montrerPanneau()
+  }, 'discret')
+  bouton('Retour à l\'open space', () => maison(etat.maison), 'discret')
+  bouton('Réessayer la même tâche', async () => {
+    const neuf = await window.openspace.collegue(c.zone, c.fichier) // son cerveau a pu changer
+    if (neuf) lancerTache(neuf, texte)
+  }, 'principal')
+  montrerPanneau()
+}
+
+/** La fin d'un avis (après 👍, ou si on passe après un 👎). */
+function finAvis(c, texte, r, bien) {
+  vider()
+  S.humeur(bien ? 'joie' : 'content')
+  dire(bien ? 'Noté ! Bon travail d\'équipe.' : 'Noté.')
+  if (r.fichiers && r.fichiers.length) bouton('Ouvrir le dossier', () => window.openspace.ouvrirChantier(c.zone), 'discret')
+  bouton('Retour à l\'open space', () => maison(etat.maison), 'discret')
+  bouton('Une autre tâche', () => ficheCollegue(c.zone, c.fichier), 'principal')
+  montrerPanneau()
+}
+
+/** La fiche, lisible, avec « Modifier » et « Renvoyer ». */
+async function ecranFiche(zoneCle, fichier) {
+  vider()
+  const f = await window.openspace.ficheCollegue(zoneCle, fichier)
+  if (!f.ok) return maison(etat.maison)
+  const v = f.vue
+  const c = { zone: zoneCle, fichier, nom: v.nom }
+  const parClaude = v.ia === 'claude'
+  S.clawdVers(zoneCle)
+  S.vue('collegue', cleCollegue(c))
+  S.humeur('note')
+  dire(`La fiche de ${v.nom}. C'est elle qui décide de sa façon de travailler.`)
+  const lignes = [
+    ['Sa mission', v.mission],
+    ['Ne fait jamais', v.interdits.map(x => '• ' + x).join('\n')],
+    ['Bien fait quand', v.critere],
+  ]
+  if (v.facon.length) lignes.push(['Sa façon', v.facon.map(x => '• ' + x).join('\n')])
+  if (parClaude) {
+    lignes.push(['Cerveau', NOM_MODELE[v.modele]])
+    lignes.push(['Fichiers', v.ecrit ? 'peut créer des fichiers, seulement dans le dossier du chantier' : 'lecture seule'])
+  } else {
+    lignes.push(['Travaille avec', libelle(EMB.EXECUTANTS, v.ia) || v.ia])
+  }
+  zone.append(ficheDl(lignes))
+  const details = document.createElement('details')
+  const resume = document.createElement('summary'); resume.textContent = 'Voir le fichier'
+  const chemin = document.createElement('code'); chemin.textContent = f.chemin
+  const contenu = document.createElement('pre'); contenu.textContent = f.contenu
+  const bloc = document.createElement('div'); bloc.className = 'fichier'; bloc.append(chemin, contenu)
+  details.append(resume, bloc)
+  details.addEventListener('toggle', ajusterCadrage)
+  zone.append(details)
+  bouton('Retour', () => parClaude ? ficheCollegue(zoneCle, fichier) : choisirCollegue(zoneCle), 'discret')
+  bouton('Le renvoyer', () => confirmerRenvoi(c), 'discret')
+  bouton('Modifier', () => ecranModifier(c, v), 'principal')
+  montrerPanneau()
+}
+
+/** Un intitulé au-dessus d'un champ. */
+function etiquette(texte, element) {
+  const l = document.createElement('label')
+  l.className = 'etiquette'
+  const t = document.createElement('span'); t.textContent = texte
+  l.append(t, element)
+  zone.append(l)
+  return element
+}
+
+function deuxChoix(options, valeur, auChoix) {
+  const grille = grilleOptions()
+  for (const [cle, texte] of options) {
+    const b = document.createElement('button')
+    b.type = 'button'; b.className = 'option'; b.textContent = texte
+    b.setAttribute('aria-pressed', String(cle === valeur))
+    b.addEventListener('click', () => {
+      auChoix(cle)
+      for (const x of grille.children) x.setAttribute('aria-pressed', String(x === b))
+    })
+    grille.append(b)
+  }
+}
+
+function ecranModifier(c, v, reproche = '') {
+  vider()
+  S.humeur(reproche ? 'sourcil' : 'note')
+  dire(reproche || `Qu'est-ce que tu changes dans la fiche de ${v.nom} ?`)
+  const texteCourt = (valeur, max) => {
+    const i = document.createElement('input'); i.type = 'text'; i.maxLength = max; i.value = valeur
+    return i
+  }
+  const mission = etiquette('Sa mission', texteCourt(v.mission.replace(/[.!]+$/, ''), EMB.MAX_TEXTE))
+  const critere = etiquette('C\'est bien fait quand', texteCourt(v.critere, EMB.MAX_TEXTE))
+  const interdits = document.createElement('textarea')
+  interdits.className = 'demande'; interdits.rows = Math.min(6, Math.max(2, v.interdits.length + 1))
+  interdits.value = v.interdits.join('\n')
+  etiquette('Ce qu\'il ne fait jamais (une règle par ligne)', interdits)
+  const choix = { modele: v.modele, ecrit: v.ecrit }
+  if (v.ia === 'claude') {
+    zone.append(Object.assign(document.createElement('div'), { className: 'etiquette', textContent: 'Son cerveau' }))
+    deuxChoix([['haiku', NOM_MODELE.haiku], ['sonnet', NOM_MODELE.sonnet]], v.modele, k => { choix.modele = k })
+    zone.append(Object.assign(document.createElement('div'), { className: 'etiquette', textContent: 'Les fichiers' }))
+    deuxChoix([[false, 'Lecture seule'], [true, 'Peut créer des fichiers dans son chantier']], v.ecrit, k => { choix.ecrit = k })
+  }
+  preciser('Plus une fiche est précise, mieux il travaille. Sonnet coûte plus cher que Haiku.')
+  bouton('Annuler', () => ecranFiche(c.zone, c.fichier), 'discret')
+  const go = bouton('Enregistrer', async () => {
+    go.disabled = true
+    const champs = {
+      mission: mission.value, critere: critere.value, interdits: interdits.value.split('\n'),
+      ...(v.ia === 'claude' ? choix : {}),
+    }
+    const res = await window.openspace.modifierFiche(c.zone, c.fichier, champs)
+    if (!res.ok) return ecranModifier(c, { ...v, mission: mission.value, critere: critere.value, interdits: interdits.value.split('\n'), ...choix }, ERREUR_FICHE[res.raison] || 'Oups, je n\'ai pas pu écrire sa fiche.')
+    vider()
+    S.humeur(res.attention ? 'sourcil' : 'joie')
+    dire(res.ecart.length ? 'C\'est enregistré. Voilà ce qui a changé :' : 'Rien n\'a changé.')
+    if (res.ecart.length) blocEcart(res.ecart)
+    if (res.attention) preciser(res.attention)
+    if (res.ecart.length) {
+      bouton('Annuler ce changement', async () => { await window.openspace.annulerFiche(c.zone, c.fichier); ecranFiche(c.zone, c.fichier) }, 'discret')
+    }
+    bouton('Retour à l\'open space', () => maison(etat.maison), 'discret')
+    if (v.ia === 'claude') bouton('Lui confier une tâche', () => ficheCollegue(c.zone, c.fichier), 'principal')
+    else bouton('Voir sa fiche', () => ecranFiche(c.zone, c.fichier), 'principal')
+    montrerPanneau()
+  }, 'principal')
+  montrerPanneau()
+}
+
+function confirmerRenvoi(c) {
+  vider()
+  S.humeur('sourcil')
+  dire(`Tu renvoies ${c.nom} ?`)
+  preciser('Il quitte son bureau et Claude ne le connaîtra plus. Rien n\'est supprimé : sa fiche est rangée dans « anciens-collegues », dans son chantier, et son carnet est gardé.')
+  bouton('Non', () => ecranFiche(c.zone, c.fichier), 'discret')
+  const go = bouton('Oui, le renvoyer', async () => {
+    go.disabled = true
+    const res = await window.openspace.renvoyer(c.zone, c.fichier)
+    if (!res.ok) return ecranFiche(c.zone, c.fichier)
+    etat.equipe = res.equipe
+    S.definirEquipe(res.equipe)
+    vider()
+    S.vue('piece', c.zone)
+    S.humeur('content')
+    dire(`${c.nom} a quitté l'open space.`)
+    preciser(`Sa fiche est rangée : ${res.dossier}`)
+    bouton('Le réembaucher', async () => {
+      const back = await window.openspace.reembaucher(c.zone, res.archive)
+      if (!back.ok) { S.humeur('sourcil'); return dire(ERREUR_FICHE[back.raison] || 'Oups, je n\'ai pas pu le faire revenir.') }
+      etat.equipe = back.equipe
+      S.definirEquipe(back.equipe, back.nom)
+      ecranFiche(c.zone, back.fichier)
+    }, 'discret')
+    bouton('Retour à l\'open space', () => maison(etat.maison), 'principal')
+    montrerPanneau()
+  }, 'principal')
   montrerPanneau()
 }
 

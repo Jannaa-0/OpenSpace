@@ -176,3 +176,13 @@ ul.fait { padding-left: 18px; font-size: 13px; }
 /* Confier une tâche */
 textarea.demande { width: 100%; box-sizing: border-box; resize: vertical; min-height: 64px; font: inherit; }
 .rendu { max-height: 220px; overflow: auto; white-space: pre-wrap; background: #fdfbf6; border: 1px solid var(--ligne); border-radius: 8px; padding: 10px 12px; margin: 4px 0 8px; font-size: 14px; line-height: 1.45; }
+
+/* La fiche d'un collègue */
+.fiche dd { white-space: pre-line; }
+.ecart { font-size: 13px; line-height: 1.45; border: 1px solid var(--ligne); border-radius: 8px; overflow: hidden; margin: 4px 0 8px; }
+.ecart div { padding: 4px 10px; }
+.ecart .plus { background: #e6f4e2; color: #2f6a28; }
+.ecart .moins { background: #fbe4e1; color: #9a3a2e; text-decoration: line-through; }
+.etiquette { display: block; font-weight: 800; color: var(--acc-fonce); font-size: 13px; margin: 6px 0 3px; }
+label.etiquette > span { display: block; margin-bottom: 3px; }
+label.etiquette input, label.etiquette textarea { width: 100%; box-sizing: border-box; font-weight: 400; color: inherit; }
