@@ -3,7 +3,7 @@
   "version": "0.0.1",
   "private": true,
   "description": "OpenSpace : un petit Clawd qui vous aide à construire votre équipe d'agents Claude Code.",
-  "license": "MIT",
+  "license": "GPL-3.0-or-later",
   "author": "Jannaa-0",
   "main": "main.js",
   "scripts": {
@@ -35,6 +35,11 @@
       "embauche-donnees.js",
       "scene3d.js",
       "page.js",
+      "claude-code.js",
+      "taches.js",
+      "fiches.js",
+      "couts.js",
+      "diagnostic.js",
       "vendor/three.min.js"
     ],
     "asar": true,
@@ -66,6 +71,13 @@
     },
     "dmg": {
       "artifactName": "OpenSpace-${version}-mac.${ext}"
-    }
+    },
+    "extraResources": [
+      {
+        "from": "../LICENSE",
+        "to": "LICENSE.txt"
+      }
+    ],
+    "afterPack": "./build/apres-paquet.js"
   }
 }

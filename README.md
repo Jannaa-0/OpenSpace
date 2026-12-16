@@ -33,3 +33,15 @@ Un installeur Mac ne se fabrique que sur un Mac : c'est GitHub qui s'en charge.
 Les installeurs ne sont pas signés : Windows affiche « Windows a protégé
 votre ordinateur », macOS demande clic droit → Ouvrir. Détails Mac :
 `LISEZMOI-MAC.md`.
+
+## Licence
+OpenSpace est un logiciel libre, sous licence **GNU GPL version 3 ou ultérieure**
+(`GPL-3.0-or-later`) : texte complet dans [LICENSE](LICENSE).
+
+En clair : tu peux utiliser, étudier, modifier et redistribuer l'appli. Si tu
+distribues une version (modifiée ou non), tu dois la distribuer sous la même
+licence, **avec son code source**.
+
+Bibliothèques incluses : three.js (MIT, mention gardée dans
+`app/vendor/three.min.js`) ; Electron et Chromium (leurs licences sont dans
+l'appli installée).
