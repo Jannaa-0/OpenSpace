@@ -203,8 +203,8 @@
 
   function fenetre(x, zMur, parent) {
     box(4.2, 2.6, 0.55, P.woodLight, x, 0.6, zMur, parent)
-    box(3.8, 2.2, 0.6, P.glass, x, 0.8, zMur, parent,
-      { edge: false, cast: false, emissive: 0xdff1fa, emissiveIntensity: 0.35 })
+    VITRES.push(box(3.8, 2.2, 0.6, P.glass, x, 0.8, zMur, parent,
+      { edge: false, cast: false, emissive: 0xdff1fa, emissiveIntensity: 0.35 }).material)
     box(0.12, 2.2, 0.64, P.woodLight, x, 0.8, zMur, parent, { cast: false })
     box(3.8, 0.12, 0.64, P.woodLight, x, 1.85, zMur, parent, { cast: false })
   }
@@ -250,6 +250,337 @@
     cyl(0.5, 0.55, 0.5, 0xb9a3dc, -1.5, 0, 0.3, g, { seg: 12 })
     cyl(0.5, 0.55, 0.5, 0x8cc59a, 1.4, 0, -0.4, g, { seg: 12 })
     return g
+  }
+
+  // ---------------------------------------------------------------------------
+  //  Les petits détails : objets des zones, cadres, horloge, vapeur, chat,
+  //  lampes. Tout est posé HORS des trajets de Clawd (la croix au milieu de
+  //  chaque case, et la diagonale vers sa place) et hors des postes.
+  // ---------------------------------------------------------------------------
+  const LAMPES = [] // { g, abat, halo } : allumées le soir et la nuit
+  const VITRES = [] // les matériaux des fenêtres (bleu nuit la nuit)
+  const LUMIERE = { lampes: 0 }
+
+  const dansScene = o => { while (o) { if (o === scene) return true; o = o.parent } return false }
+
+  let texHalo = null
+  const degradeHalo = () => texHalo || (texHalo = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 128
+    const x = c.getContext('2d'), d = x.createRadialGradient(64, 64, 0, 64, 64, 64)
+    d.addColorStop(0, 'rgba(255,255,255,1)'); d.addColorStop(0.45, 'rgba(255,255,255,.55)'); d.addColorStop(1, 'rgba(255,255,255,0)')
+    x.fillStyle = d; x.fillRect(0, 0, 128, 128)
+    return new T.CanvasTexture(c)
+  })())
+
+  /** Un halo au sol et un abat-jour qui brille : la lampe du soir. */
+  function lampe(g, abat, x, z, rayon) {
+    const halo = new T.Mesh(new T.PlaneGeometry(rayon * 2, rayon * 2), new T.MeshBasicMaterial({
+      color: 0xffd27a, map: degradeHalo(), transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending,
+    }))
+    halo.rotation.x = -Math.PI / 2
+    halo.position.set(x, 0.07, z)
+    g.add(halo)
+    LAMPES.push({ g, abat, halo })
+  }
+
+  function lampadaire(x, z, parent) {
+    const g = new T.Group(); g.position.set(x, 0.14, z); parent.add(g)
+    cyl(0.32, 0.36, 0.08, P.inkSoft, 0, 0, 0, g, { seg: 12 })
+    cyl(0.05, 0.05, 2.3, P.inkSoft, 0, 0.08, 0, g, { seg: 6 })
+    const abat = cyl(0.28, 0.46, 0.5, 0xf6ead2, 0, 2.3, 0, g, { seg: 12, emissive: 0xffd27a, emissiveIntensity: 0 })
+    lampe(g, abat, 0, 0, 1.6)
+    return g
+  }
+
+  function pileLivres(x, z, parent, n = 4, rot = 0.3) {
+    const g = new T.Group(); g.position.set(x, 0.14, z); g.rotation.y = rot; parent.add(g)
+    for (let i = 0; i < n; i++) {
+      const b = box(0.9 - (i % 2) * 0.12, 0.16, 0.62, LIVRES[(i * 2 + 1) % 6], (i % 2) * 0.05, i * 0.16, 0, g, { edge: i === n - 1 })
+      b.rotation.y = (i % 3 - 1) * 0.18
+    }
+    return g
+  }
+
+  function petiteTable(x, z, parent) {
+    const g = new T.Group(); g.position.set(x, 0.14, z); parent.add(g)
+    cyl(0.3, 0.34, 0.06, P.woodDark, 0, 0, 0, g, { seg: 12 })
+    cyl(0.07, 0.07, 0.86, P.woodDark, 0, 0.06, 0, g, { seg: 8 })
+    cyl(0.5, 0.5, 0.08, P.woodLight, 0, 0.9, 0, g, { seg: 16 })
+    return g // le dessus est à 0,98
+  }
+
+  function globe(x, z, parent) {
+    const g = petiteTable(x, z, parent)
+    cyl(0.13, 0.17, 0.08, P.woodDark, 0, 0.98, 0, g, { seg: 10 })
+    const axe = new T.Group(); axe.position.y = 1.42; axe.rotation.z = 0.41; g.add(axe)
+    cyl(0.025, 0.025, 0.9, P.woodDark, 0, -0.45, 0, axe, { seg: 6 })
+    const boule = new T.Mesh(new T.IcosahedronGeometry(0.34, 1), new T.MeshLambertMaterial({ color: 0x7fb0d8, flatShading: true }))
+    boule.castShadow = true; axe.add(boule)
+    ;[[0.2, 0.1, 0.22], [-0.24, -0.05, 0.18], [0.05, 0.22, -0.24], [-0.1, -0.2, -0.25]].forEach(([a, b, c]) =>
+      box(0.16, 0.12, 0.12, P.leaf, a, b, c, boule, { edge: false, cast: false }))
+    ANIMS.push(dt => { boule.rotation.y += dt * 0.25; return g.parent !== null })
+    return g
+  }
+
+  function imprimante(x, z, parent) {
+    const g = new T.Group(); g.position.set(x, 0.14, z); g.rotation.y = 0.25; parent.add(g)
+    box(1.3, 0.9, 0.9, P.white, 0, 0, 0, g)
+    box(1.1, 0.42, 0.8, P.grey, 0, 0.9, 0, g)
+    box(0.7, 0.04, 0.5, 0xffffff, 0, 1.32, 0.05, g, { edge: false })
+    const voyant = box(0.1, 0.06, 0.04, 0x8cc59a, 0.4, 1.1, 0.41, g, { edge: false, emissive: 0x6fbf7a, emissiveIntensity: 0.8 })
+    ANIMS.push(() => { voyant.material.emissiveIntensity = Math.sin(horloge * 2.2) > 0.6 ? 0.2 : 0.8; return g.parent !== null })
+    return g
+  }
+
+  function classeur(x, z, parent) {
+    const g = new T.Group(); g.position.set(x, 0.14, z); g.rotation.y = -0.2; parent.add(g)
+    box(1.0, 1.7, 0.8, P.grey, 0, 0, 0, g)
+    ;[0.5, 1.05, 1.6].forEach(y => {
+      box(0.92, 0.04, 0.02, P.greyDark, 0, y - 0.04, 0.41, g, { edge: false })
+      box(0.3, 0.07, 0.04, P.inkSoft, 0, y - 0.28, 0.42, g, { edge: false })
+    })
+    box(0.6, 0.06, 0.45, 0xf6e27a, 0.05, 1.7, 0, g, { edge: false }) // un dossier posé dessus
+    return g
+  }
+
+  function corbeille(x, z, parent) {
+    const g = new T.Group(); g.position.set(x, 0.14, z); parent.add(g)
+    cyl(0.32, 0.26, 0.55, P.greyDark, 0, 0, 0, g, { seg: 10 })
+    box(0.2, 0.18, 0.2, 0xfdfbf6, 0.05, 0.5, 0.02, g, { edge: false }).rotation.y = 0.6
+    return g
+  }
+
+  function potsPeinture(x, z, parent) {
+    const g = new T.Group(); g.position.set(x, 0.14, z); parent.add(g)
+    ;[[0, 0, 0xe58a6e], [0.48, 0.12, 0x7fb0d8], [0.16, 0.5, 0xeccb6a]].forEach(([a, b, c]) => {
+      cyl(0.21, 0.2, 0.34, P.white, a, 0, b, g, { seg: 12 })
+      cyl(0.19, 0.19, 0.03, c, a, 0.34, b, g, { seg: 12 })
+    })
+    const pinceau = box(0.06, 0.06, 0.7, P.woodDark, 0.1, 0.4, 0.05, g, { edge: false })
+    pinceau.rotation.x = 0.5; pinceau.rotation.y = 0.7
+    return g
+  }
+
+  function tabouretCarnet(x, z, parent) {
+    const g = new T.Group(); g.position.set(x, 0.14, z); parent.add(g)
+    cyl(0.42, 0.38, 0.12, 0xb9a3dc, 0, 0.7, 0, g, { seg: 12 })
+    ;[[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => box(0.08, 0.7, 0.08, P.woodDark, a * 0.22, 0, b * 0.22, g, { edge: false }))
+    const c = box(0.5, 0.06, 0.38, 0x8e79c0, 0, 0.82, 0, g, { edge: false }); c.rotation.y = 0.4
+    return g
+  }
+
+  function mallette(x, z, parent) {
+    const g = new T.Group(); g.position.set(x, 0.14, z); g.rotation.y = 0.5; parent.add(g)
+    box(0.95, 0.66, 0.28, 0x9a6b45, 0, 0, 0, g)
+    ;[-0.2, 0.2].forEach(a => box(0.06, 0.14, 0.06, 0x6f4a2e, a, 0.66, 0, g, { edge: false }))
+    box(0.46, 0.06, 0.08, 0x6f4a2e, 0, 0.78, 0, g, { edge: false })
+    ;[-0.3, 0.3].forEach(a => box(0.1, 0.08, 0.02, 0xeccb6a, a, 0.5, 0.15, g, { edge: false }))
+    return g
+  }
+
+  function papiers(x, z, parent) {
+    const g = petiteTable(x, z, parent)
+    for (let i = 0; i < 4; i++) box(0.5, 0.03, 0.66, 0xffffff, 0, 0.98 + i * 0.03, 0, g, { edge: false }).rotation.y = (i - 1.5) * 0.12
+    box(0.22, 0.02, 0.22, 0xf6e27a, 0.15, 1.1, 0.1, g, { edge: false })
+    return g
+  }
+
+  /** Un cadre au mur, face à la pièce (rotY : vers où il regarde). */
+  function cadre(x, y, z, parent, rotY, dessin, w = 1.3, h = 0.95) {
+    const g = new T.Group(); g.position.set(x, y, z); g.rotation.y = rotY; parent.add(g)
+    box(w, h, 0.08, P.woodDark, 0, -h / 2, 0, g, { edge: false, cast: false })
+    plaqueCanevas(w - 0.18, h - 0.18, 90, dessin, 0, 0, 0.05, g)
+    return g
+  }
+  const PAYSAGE = (c, W, H) => {
+    c.fillStyle = '#cfe3ef'; c.fillRect(0, 0, W, H)
+    c.fillStyle = '#f6e27a'; c.beginPath(); c.arc(W * 0.75, H * 0.3, H * 0.13, 0, 7); c.fill()
+    c.fillStyle = '#8fbf86'; c.beginPath(); c.moveTo(0, H); c.lineTo(W * 0.35, H * 0.4); c.lineTo(W * 0.7, H); c.fill()
+    c.fillStyle = '#76aa72'; c.beginPath(); c.moveTo(W * 0.35, H); c.lineTo(W * 0.7, H * 0.55); c.lineTo(W, H * 0.85); c.lineTo(W, H); c.fill()
+  }
+  const AFFICHE_CAFE = (c, W, H) => {
+    c.fillStyle = '#fdfbf6'; c.fillRect(0, 0, W, H)
+    c.fillStyle = '#d08a66'; c.fillRect(W * 0.3, H * 0.38, W * 0.34, H * 0.36)
+    c.fillRect(W * 0.62, H * 0.45, W * 0.1, H * 0.16)
+    c.strokeStyle = '#b8905f'; c.lineWidth = 5
+    ;[0.38, 0.48, 0.58].forEach(k => { c.beginPath(); c.moveTo(W * k, H * 0.32); c.quadraticCurveTo(W * (k + 0.05), H * 0.2, W * k, H * 0.1); c.stroke() })
+    c.fillStyle = '#4a443d'; c.font = 'bold ' + (H * 0.16 | 0) + 'px "Segoe UI", system-ui, sans-serif'
+    c.textAlign = 'center'; c.fillText('PAUSE', W / 2, H * 0.92)
+  }
+
+  /** L'horloge du bureau de Clawd : elle donne l'heure de ton PC. */
+  function horlogeMurale(x, y, z, parent) {
+    const g = new T.Group(); g.position.set(x, y, z); parent.add(g)
+    cyl(0.5, 0.5, 0.08, P.woodDark, 0, -0.04, 0, g, { seg: 24 }).rotation.x = Math.PI / 2
+    const face = plaqueCanevas(0.86, 0.86, 120, (c, W) => {
+      c.clearRect(0, 0, W, W)
+      c.fillStyle = '#fdfbf6'; c.beginPath(); c.arc(W / 2, W / 2, W / 2, 0, 7); c.fill()
+      c.fillStyle = '#4a443d'
+      for (let i = 0; i < 12; i++) {
+        const a = i / 12 * Math.PI * 2, r = W * 0.4
+        c.fillRect(W / 2 + Math.sin(a) * r - 3, W / 2 - Math.cos(a) * r - 3, 6, i % 3 ? 6 : 12)
+      }
+    }, 0, 0, 0.06, g)
+    face.m.material.transparent = true
+    const aiguille = (long, epais, col) => {
+      const p = new T.Group(); p.position.z = 0.08; g.add(p)
+      box(epais, long, 0.02, col, 0, 0, 0, p, { edge: false, cast: false })
+      return p
+    }
+    const heures = aiguille(0.24, 0.06, P.ink), minutes = aiguille(0.34, 0.04, P.ink), secondes = aiguille(0.36, 0.015, 0xd08a66)
+    ANIMS.push(() => {
+      const d = new Date(), s = d.getSeconds() + d.getMilliseconds() / 1000, m = d.getMinutes() + s / 60, h = (d.getHours() % 12) + m / 60
+      secondes.rotation.z = -s / 60 * Math.PI * 2
+      minutes.rotation.z = -m / 60 * Math.PI * 2
+      heures.rotation.z = -h / 12 * Math.PI * 2
+      return g.parent !== null
+    })
+    return g
+  }
+
+  /** De la vapeur qui monte, en trois petits nuages. */
+  function vapeur(x, y, z, parent) {
+    const nuages = [0, 1, 2].map(() => box(0.14, 0.14, 0.14, 0xffffff, x, y, z, parent,
+      { edge: false, cast: false, transparent: true, opacity: 0, depthWrite: false }))
+    ANIMS.push(() => {
+      nuages.forEach((n, i) => {
+        const ph = (horloge * 0.45 + i / 3) % 1
+        n.position.set(x + Math.sin((horloge + i) * 2) * 0.05, y + 0.07 + ph * 0.8, z)
+        n.material.opacity = Math.sin(ph * Math.PI) * 0.55
+        n.scale.setScalar(0.7 + ph * 0.9)
+      })
+      return parent.parent !== null
+    })
+  }
+
+  /** Le chat de l'open space : il dort sur un pouf de l'Agora. */
+  function chat(x, y, z, parent) {
+    const ROUX = 0xe9a55f, FONCE = 0xc98a4a
+    const g = new T.Group(); g.position.set(x, y, z); g.rotation.y = Math.PI / 4; parent.add(g)
+    const corps = box(0.62, 0.28, 0.44, ROUX, 0, 0, 0, g)
+    box(0.5, 0.04, 0.3, FONCE, -0.02, 0.28, 0, g, { edge: false })
+    const tete = new T.Group(); tete.position.set(0.3, 0.06, 0.12); g.add(tete)
+    box(0.3, 0.26, 0.3, ROUX, 0, 0, 0, tete)
+    ;[-0.09, 0.09].forEach(k => box(0.08, 0.1, 0.06, FONCE, k, 0.26, -0.06, tete, { edge: false }))
+    ;[-0.07, 0.07].forEach(k => box(0.08, 0.02, 0.01, 0x3a2f28, k, 0.14, 0.151, tete, { edge: false, cast: false }))
+    box(0.06, 0.04, 0.01, 0xe88a8a, 0, 0.08, 0.152, tete, { edge: false, cast: false })
+    const queue = new T.Group(); queue.position.set(-0.3, 0.06, 0.1); g.add(queue)
+    box(0.08, 0.08, 0.42, FONCE, 0, 0, 0.17, queue, { edge: false })
+    const ph = Math.random() * 10
+    ANIMS.push(() => {
+      corps.scale.y = 1 + Math.sin(horloge * 1.6) * 0.04 // il respire
+      tete.rotation.z = Math.sin(horloge * 0.4) * 0.03
+      // de temps en temps, la queue remue
+      const t = (horloge + ph) % 9
+      queue.rotation.y = t < 1.6 ? Math.sin(t * 8) * 0.45 : Math.sin(horloge) * 0.05
+      return g.parent !== null
+    })
+    return g
+  }
+
+  // Les objets en plus, par sorte de zone : les quatre coins libres de la case
+  // (au fond à gauche, au fond à droite, à droite, devant à gauche).
+  const COINS = { fondG: [-2.4, -2.6], fondD: [1.9, -5.7], droite: [5.7, -1.9], devantG: [-2.0, 5.3] }
+  const DETAILS = {
+    etudes: g => { pileLivres(...COINS.fondG, g, 5); globe(...COINS.fondD, g); lampadaire(...COINS.droite, g); pileLivres(...COINS.devantG, g, 3, -0.4) },
+    travail: g => { imprimante(...COINS.fondG, g); classeur(...COINS.fondD, g); plante(...COINS.droite, g, 0.8, 1); corbeille(...COINS.devantG, g) },
+    perso: g => { potsPeinture(...COINS.fondG, g); tabouretCarnet(...COINS.fondD, g); lampadaire(...COINS.droite, g); plante(...COINS.devantG, g, 0.7, 0) },
+    emploi: g => { mallette(...COINS.fondG, g); papiers(...COINS.fondD, g); plante(...COINS.droite, g, 0.8, 1); pileLivres(...COINS.devantG, g, 2) },
+    autre: g => { pileLivres(...COINS.fondG, g, 3); lampadaire(...COINS.fondD, g); plante(...COINS.droite, g, 0.8, 1) },
+  }
+
+  // ---- La lumière suit l'heure de ton PC -------------------------------------
+  const AMB = {
+    nuit: { soleil: 0xa3b3e2, si: 0.28, ciel: 0xc0cbea, terre: 0x938ea2, hi: 0.43, ai: 0.1, fond: 0x3b4054, vitre: 0x2d3f70, vi: 0.75, lampes: 1 },
+    matin: { soleil: 0xffc488, si: 0.58, ciel: 0xffe8cf, terre: 0xead2b6, hi: 0.44, ai: 0.12, fond: 0xf2dfc6, vitre: 0xffdcae, vi: 0.48, lampes: 0 },
+    jour: { soleil: 0xfff2dc, si: 0.62, ciel: 0xfffaf0, terre: 0xe6dccb, hi: 0.46, ai: 0.12, fond: 0xebe4d7, vitre: 0xdff1fa, vi: 0.35, lampes: 0 },
+    soir: { soleil: 0xffad70, si: 0.5, ciel: 0xffe3cb, terre: 0xd9c4ae, hi: 0.4, ai: 0.12, fond: 0xe8d3c0, vitre: 0xffc993, vi: 0.5, lampes: 0.6 },
+  }
+  const JOURNEE = [[0, 'nuit'], [5.5, 'nuit'], [7.5, 'matin'], [10, 'jour'], [17, 'jour'], [19.5, 'soir'], [21.5, 'nuit'], [24, 'nuit']]
+  let heureForcee = null, heureLue = 12, heureQuand = -1
+  let ciel, ambiante, fondActuel = ''
+  const c1 = new T.Color(), c2 = new T.Color()
+  const melange = (a, b, k) => c1.set(a).lerp(c2.set(b), k)
+
+  function ambiance() {
+    if (heureForcee === null && horloge - heureQuand > 10) { // l'heure, relue toutes les 10 s
+      const d = new Date(); heureLue = d.getHours() + d.getMinutes() / 60; heureQuand = horloge
+    }
+    const h = heureForcee ?? heureLue
+    let i = 0
+    while (i < JOURNEE.length - 2 && h >= JOURNEE[i + 1][0]) i++
+    const [h0, n0] = JOURNEE[i], [h1, n1] = JOURNEE[i + 1]
+    const k = Math.min(1, Math.max(0, (h - h0) / (h1 - h0))), a = AMB[n0], b = AMB[n1]
+    const nb = x => a[x] + (b[x] - a[x]) * k
+    soleil.color.copy(melange(a.soleil, b.soleil, k)); soleil.intensity = nb('si')
+    ciel.color.copy(melange(a.ciel, b.ciel, k)); ciel.groundColor.copy(melange(a.terre, b.terre, k)); ciel.intensity = nb('hi')
+    ambiante.intensity = nb('ai')
+    const fond = '#' + melange(a.fond, b.fond, k).getHexString()
+    if (fond !== fondActuel) { hote.style.backgroundColor = fond; fondActuel = fond }
+    const vitre = melange(a.vitre, b.vitre, k), vi = nb('vi')
+    for (const m of VITRES) { m.emissive.copy(vitre); m.emissiveIntensity = vi; m.color.copy(vitre) }
+    LUMIERE.lampes = nb('lampes')
+    for (let j = LAMPES.length - 1; j >= 0; j--) {
+      const l = LAMPES[j]
+      if (!l.g.parent) { LAMPES.splice(j, 1); continue }
+      l.abat.material.emissiveIntensity = LUMIERE.lampes * 0.9
+      l.halo.material.opacity = LUMIERE.lampes * 0.6
+    }
+  }
+
+  // ---- Sur le bureau de chaque collègue : un objet qui dit ce qu'il fait ------
+  const sansAccents = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  const OBJETS = [
+    [/reseau|serveur|cyber|securite|pentest|tcp|\bip\b|routeur|vpn/, 'routeur'],
+    [/code|program|script|\bbug|developp|site web|appli|python|javascript|html/, 'canard'],
+    [/math|calcul|exercice|equation|compta|budget|factur|chiffre|statist/, 'calculette'],
+    [/tradu|langue|anglais|espagnol|allemand/, 'globe'],
+    [/redig|ecri|texte|message|mail|lettre|article|\bcv\b|candidature/, 'carnet'],
+    [/resum|cours|fiche|revis|lecture|livre|expliqu|notion|apprend|etud/, 'livre'],
+    [/\bplann|\bplanifi|organis|agenda|calendrier|emploi du temps|rappel/, 'calendrier'],
+    [/dessin|image|design|graphi|\bart|photo|video/, 'crayons'],
+  ]
+  const objetDe = mission => (OBJETS.find(([re]) => re.test(sansAccents(mission))) || [, 'tasse'])[1]
+
+  function objetBureau(sorte, g, accent) {
+    const o = new T.Group(); o.position.set(-0.56, 0.9, 0.1); o.rotation.y = 0.35; g.add(o)
+    const sans = { edge: false }
+    if (sorte === 'routeur') {
+      box(0.36, 0.08, 0.22, P.inkSoft, 0, 0, 0, o, sans)
+      ;[-0.12, 0.12].forEach(k => box(0.025, 0.22, 0.025, P.inkSoft, k, 0.08, -0.08, o, sans))
+      const led = box(0.04, 0.03, 0.01, 0x8cc59a, 0.1, 0.03, 0.111, o, { edge: false, emissive: 0x6fbf7a, emissiveIntensity: 0.9 })
+      ANIMS.push(() => { led.material.emissiveIntensity = Math.sin(horloge * 11) > 0 ? 0.9 : 0.15; return g.parent !== null })
+    } else if (sorte === 'canard') {
+      box(0.2, 0.14, 0.16, 0xf6d64a, 0, 0, 0, o, sans)
+      box(0.12, 0.12, 0.12, 0xf6d64a, 0.05, 0.14, 0, o, sans)
+      box(0.07, 0.03, 0.06, 0xe58a3e, 0.13, 0.18, 0, o, sans)
+    } else if (sorte === 'calculette') {
+      box(0.22, 0.04, 0.3, P.inkSoft, 0, 0, 0, o, sans)
+      box(0.16, 0.01, 0.07, 0xbfe0b8, 0, 0.04, -0.09, o, sans)
+      box(0.16, 0.01, 0.14, P.greyDark, 0, 0.04, 0.05, o, sans)
+    } else if (sorte === 'carnet') {
+      box(0.26, 0.03, 0.34, accent, 0, 0, 0, o, sans)
+      const cr = box(0.03, 0.03, 0.34, 0xeccb6a, 0.17, 0.03, 0, o, sans); cr.rotation.y = 0.5
+    } else if (sorte === 'livre') {
+      ;[-1, 1].forEach(k => { const p = box(0.2, 0.025, 0.28, 0xfdfbf6, k * 0.1, 0.02, 0, o, sans); p.rotation.z = -k * 0.12 })
+      box(0.42, 0.02, 0.3, accent, 0, 0, 0, o, sans)
+    } else if (sorte === 'globe') {
+      box(0.12, 0.03, 0.12, P.woodDark, 0, 0, 0, o, sans)
+      const b = new T.Mesh(new T.IcosahedronGeometry(0.11, 1), new T.MeshLambertMaterial({ color: 0x7fb0d8, flatShading: true }))
+      b.position.y = 0.15; o.add(b)
+    } else if (sorte === 'calendrier') {
+      const c = box(0.26, 0.22, 0.06, 0xfdfbf6, 0, 0, 0, o, sans); c.rotation.x = -0.2
+      box(0.26, 0.06, 0.065, 0xe58a6e, 0, 0.16, 0, o, sans)
+    } else if (sorte === 'crayons') {
+      cyl(0.07, 0.07, 0.14, accent, 0, 0, 0, o, { seg: 8 })
+      ;[[0xe58a6e, -0.03], [0x7fb0d8, 0.03], [0x8cc59a, 0]].forEach(([c, k], i) => {
+        const s = box(0.025, 0.18, 0.025, c, k, 0.1, (i - 1) * 0.02, o, sans); s.rotation.z = k * 4
+      })
+    } else { // une tasse, de la couleur de sa zone
+      cyl(0.08, 0.07, 0.14, accent, 0, 0, 0, o, { seg: 10 })
+      box(0.03, 0.07, 0.02, accent, 0.09, 0.04, 0, o, sans)
+    }
+    return o
   }
 
   /**
@@ -366,6 +697,7 @@
 
   /** Les fenêtres : une par colonne au nord, une par rang à l'ouest. */
   function majFenetres() {
+    VITRES.length = 0
     for (const grp of [bat.fenNord, bat.fenOuest]) while (grp.children.length) grp.remove(grp.children[0])
     for (let c = EMPRISE.x0; c <= EMPRISE.x1; c++) fenetre(c * CELLULE + 3.2, EMPRISE.z0 * CELLULE - DEMI + 0.25, bat.fenNord)
     for (let r = EMPRISE.z0; r <= EMPRISE.z1; r++) {
@@ -382,6 +714,9 @@
     meubleBureau(0.6, -3.4, g)
     chaise(0.6, -2.3, Math.PI, P.terra, g)
     plante(5.6, -5.6, g, 0.9, 0)
+    vapeur(1.8, 1.85, -3.0, g) // la tasse de Clawd est chaude
+    horlogeMurale(-0.2, 2.3, -DEMI + 0.5, g)
+    lampadaire(-1.6, -5.4, g)
     // les cloisons vitrées, et la façade sur l'Agora avec sa porte au milieu
     const vitre = (w, l, x, z) => {
       box(w, 0.5, l, P.wood, x, 0, z, g)
@@ -410,12 +745,19 @@
     ;[[-5.6, -3.0, 0xb9a3dc], [-3.0, -5.6, 0x8cc59a], [-5.8, -5.4, P.terra]].forEach(([x, z, c]) => cyl(0.5, 0.55, 0.5, c, x, 0.14, z, g, { seg: 12 }))
     plante(5.4, -5.4, g, 1.0, 1)
     plante(-5.6, 5.6, g, 0.8, 0)
+    chat(-3.0, 0.64, -5.6, g) // il dort sur le pouf vert
+    // la lampe de la table basse
+    const l = new T.Group(); l.position.set(-4.3, 0.14, -4.3); g.add(l)
+    cyl(0.12, 0.14, 0.05, P.inkSoft, 0, 0.55, 0, l, { seg: 10 })
+    cyl(0.03, 0.03, 0.42, P.inkSoft, 0, 0.6, 0, l, { seg: 6 })
+    lampe(l, cyl(0.16, 0.27, 0.3, 0xf6ead2, 0, 0.98, 0, l, { seg: 12, emissive: 0xffd27a, emissiveIntensity: 0 }), 0, 0, 1.5)
   }
 
   function decorLecture(g) {
     etagere(-3.6, -DEMI + 1.0, g); etagere(-DEMI + 1.0, -3.6, g, Math.PI / 2)
     cyl(0.55, 0.6, 0.5, 0xbfd5e4, -3.4, 0.14, -3.2, g, { seg: 12 })
     plante(4.8, -5.6, g, 1, 0)
+    cadre(-DEMI + 0.45, 1.9, -0.6, g, Math.PI / 2, PAYSAGE)
   }
 
   function decorCafe(g) {
@@ -425,6 +767,9 @@
     cyl(0.14, 0.12, 0.25, P.white, -2.8, 1.78, -DEMI + 1.2, g)
     ;[-4.2, -2.6, -1.0].forEach(x => cyl(0.38, 0.38, 0.75, 0x9fbfa0, x, 0.14, -3.6, g, { seg: 10 }))
     plante(-5.6, -1.2, g, 0.9, 1)
+    vapeur(-4.0, 2.68, -DEMI + 1.1, g) // la machine à café
+    vapeur(-2.8, 2.03, -DEMI + 1.2, g)
+    cadre(-1.2, 2.55, -DEMI + 0.47, g, 0, AFFICHE_CAFE, 1.2, 1.0)
   }
 
   function decorLibre(g) { plante(-5.4, 5.4, g, 0.8, 0) }
@@ -553,6 +898,7 @@
     scene.add(g)
     sol(CELLULE - 1.2, CELLULE - 1.2, SOL[cle] || SOL.autre, 'moquette', 0, 0, g, 0.14, 0.05)
     ;(ACCESSOIRE[cle] || ACCESSOIRE.autre)(g)
+    ;(DETAILS[cle] || DETAILS.autre)(g)
     // la place réservée de Clawd : un rond de la couleur de la zone
     cyl(1.1, 1.1, 0.04, ACCENT[cle] || ACCENT.autre, PLACE.x, 0.19, PLACE.z, g, { seg: 24 }).castShadow = false
     const t = plaqueNom(nom, ACCENT[cle] || ACCENT.autre, false, g)
@@ -630,7 +976,7 @@
     codex: { corps: 0x8fb39a, clair: 0xaacbb4, sombre: 0x6f937a, antenne: true },
   }
 
-  function construireCollegue(nom, accent, ia = 'claude') {
+  function construireCollegue(nom, accent, ia = 'claude', mission = '') {
     const L = LOOK[ia] || LOOK.claude
     const g = new T.Group()
     // le bureau, son écran, et la plaque à son nom
@@ -639,6 +985,7 @@
     box(0.08, 0.3, 0.08, P.inkSoft, 0, 0.9, -0.22, g, { edge: false })
     box(0.8, 0.5, 0.06, P.ink, 0, 1.1, -0.25, g)
     const ecran = box(0.7, 0.4, 0.02, 0xcfe3ef, 0, 1.15, -0.21, g, { edge: false, emissive: 0xcfe3ef, emissiveIntensity: 0.5 })
+    objetBureau(objetDe(mission), g, accent)
     plaqueCanevas(1.5, 0.32, 120, (c, W, H) => {
       c.fillStyle = '#fdfbf6'; c.fillRect(0, 0, W, H)
       c.fillStyle = accent; c.fillRect(0, 0, 10, H)
@@ -759,7 +1106,7 @@
       if (!piece) continue
       let e = EQUIPE.get(k)
       if (!e) {
-        e = { g: construireCollegue(a.nom, ACCENT[a.zone] || ACCENT.autre, a.ia), zone: a.zone }
+        e = { g: construireCollegue(a.nom, ACCENT[a.zone] || ACCENT.autre, a.ia, a.mission), zone: a.zone }
         piece.g.add(e.g)
         EQUIPE.set(k, e)
         if (a.nom === nouveau) {
@@ -1462,6 +1809,7 @@
     for (let i = ANIMS.length - 1; i >= 0; i--) if (!ANIMS[i](dt)) ANIMS.splice(i, 1)
     if (clawd.libre) animerClawd(dt)
     lisserCamera(dt)
+    ambiance()
 
     for (const p of PIECES.values()) {
       const e = versEcran(p.g.position.x, 0.2, p.g.position.z + DEMI - 0.6)
@@ -1490,8 +1838,9 @@
     renderer.shadowMap.type = T.PCFSoftShadowMap
     hote.append(renderer.domElement)
 
-    scene.add(new T.HemisphereLight(0xfffaf0, 0xe6dccb, 0.46))
-    scene.add(new T.AmbientLight(0xffffff, 0.12))
+    ciel = new T.HemisphereLight(0xfffaf0, 0xe6dccb, 0.46)
+    ambiante = new T.AmbientLight(0xffffff, 0.12)
+    scene.add(ciel, ambiante)
     soleil = new T.DirectionalLight(0xfff2dc, 0.62)
     soleil.castShadow = true
     soleil.shadow.mapSize.set(2048, 2048)
@@ -1534,6 +1883,10 @@
     signes: () => [...SIGNES.keys()],
     collegueTravaille: (cle, oui) => { const e = EQUIPE.get(cle); if (e) e.g.userData.travaille = Boolean(oui) },
     surImage: f => ecouteurs.push(f),
+    /** vérifications : force l'heure du décor (null = l'heure du PC) */
+    forcerHeure: h => { heureForcee = h === null || h === undefined ? null : Number(h) },
+    /** lecture seule : l'objet posé sur le bureau d'un collègue, selon sa mission */
+    objetDe,
     /** lecture seule : le canevas du visage de Clawd (le portrait de la boîte de dialogue le recopie) */
     visage: () => clawd.visage ? clawd.visage.c : null,
     reserverBas: part => { decalageBas = part },
