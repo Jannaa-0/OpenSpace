@@ -1401,10 +1401,10 @@
   function viser() {
     let x, z, zoom
     if (cadrage.nom === 'oeuf') { x = OEUF.x - Math.cos(cam.angle) * 2.2; z = OEUF.z - Math.sin(cam.angle) * 2.2; zoom = 6.4 }
-    else if (cadrage.nom === 'clawd') { x = clawd.x; z = clawd.z; zoom = 7 }
+    else if (cadrage.nom === 'clawd') { x = clawd.x; z = clawd.z; zoom = 5.2 }
     else if (cadrage.nom === 'collegue' && EQUIPE.has(cadrage.cle)) {
       const p = EQUIPE.get(cadrage.cle).g.getWorldPosition(new T.Vector3())
-      x = p.x + 0.6; z = p.z; zoom = 7
+      x = p.x + 0.6; z = p.z; zoom = 5.2
     }
     else if (cadrage.nom === 'piece' && PIECES.has(cadrage.cle)) {
       const [cx, cz] = PIECES.get(cadrage.cle).case
@@ -1534,6 +1534,8 @@
     signes: () => [...SIGNES.keys()],
     collegueTravaille: (cle, oui) => { const e = EQUIPE.get(cle); if (e) e.g.userData.travaille = Boolean(oui) },
     surImage: f => ecouteurs.push(f),
+    /** lecture seule : le canevas du visage de Clawd (le portrait de la boîte de dialogue le recopie) */
+    visage: () => clawd.visage ? clawd.visage.c : null,
     reserverBas: part => { decalageBas = part },
     // lecture seule : où est Clawd (sert aux vérifications de trajet)
     position: () => ({ x: clawd.x, z: clawd.z, y: clawd.g.position.y, visible: clawd.g.visible }),

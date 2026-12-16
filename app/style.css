@@ -1,16 +1,18 @@
-/* OpenSpace — l'interface par-dessus la scène 3D.
-   Palette et style repris de OpenSpace4.html : panneaux crème, bordure
-   gauche colorée, ombre portée « pixel » sans flou. */
+/* OpenSpace — l'interface par-dessus la scène 3D, façon jeu :
+   une barre fixe en haut, une boîte de dialogue en bas avec le portrait de
+   Clawd. Palette crème et terre cuite, ombres franches sans flou. */
 :root {
   --fond: #ebe4d7;
-  --panneau: #fbf8f2;
-  --panneau2: #f3ede2;
-  --ligne: #e3d9c8;
-  --ombre: #ddd2bf;
-  --encre: #3f3a33;
-  --doux: #8a8072;
+  --panneau: #fffcf6;
+  --panneau2: #f4eee3;
+  --ligne: #e2d6c3;
+  --ombre: #d9ccb6;
+  --encre: #3a342d;
+  --doux: #6b6256;
   --acc: #d9825b;
   --acc-fonce: #b0623d;
+  --clawd: #d98465;
+  --clawd-fonce: #a9553a;
   --sauge: #7fa37a;
   --poudre: #6f9fbf;
 }
@@ -22,10 +24,10 @@ html, body {
   width: 100%; height: 100%; overflow: hidden;
   background: var(--fond);
   color: var(--encre);
-  font: 15px/1.45 "Segoe UI", system-ui, sans-serif;
+  font: 16px/1.45 "Segoe UI", system-ui, sans-serif;
 }
 
-/* La scène occupe toute la fenêtre, avec le vignettage de la maquette */
+/* La scène occupe toute la fenêtre, avec un léger vignettage */
 #scene { position: fixed; inset: 0; }
 #scene canvas { display: block; }
 #scene::after {
@@ -36,106 +38,160 @@ html, body {
 #etiquettes { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
 .etiquette-piece {
   position: absolute; transform: translate(-50%, -50%);
-  background: rgba(253,251,246,.92);
-  padding: 2px 9px;
-  border: 2px solid var(--ligne); border-left: 4px solid var(--c, #999);
-  border-radius: 4px;
-  box-shadow: 2px 2px 0 rgba(80,60,40,.12);
-  font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .03em;
+  background: rgba(255,252,246,.95);
+  padding: 3px 10px;
+  border: 2px solid var(--ligne); border-left: 5px solid var(--c, #999);
+  border-radius: 6px;
+  box-shadow: 0 2px 0 rgba(80,60,40,.15);
+  font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em;
   white-space: nowrap;
   pointer-events: auto; cursor: pointer;
 }
-.etiquette-piece:hover { background: #f6d9c8; }
+.etiquette-piece:hover { background: #f8e0d2; }
+
+/* ---- La barre du haut ---------------------------------------------------- */
+#barre {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 10;
+  height: 52px; padding: 0 14px;
+  display: flex; align-items: center; gap: 10px;
+  background: rgba(255,252,246,.94);
+  border-bottom: 2px solid var(--ligne);
+  box-shadow: 0 3px 0 rgba(80,60,40,.06);
+}
+#barre .marque {
+  font-weight: 900; letter-spacing: .02em; color: var(--acc-fonce);
+  margin-right: 6px; white-space: nowrap;
+}
+#barre nav { display: flex; gap: 6px; flex-wrap: nowrap; min-width: 0; }
+#barre nav button, #compteur {
+  font: inherit; font-size: 14px; font-weight: 700; color: var(--encre);
+  background: transparent; border: 2px solid transparent; border-radius: 999px;
+  padding: 5px 12px; cursor: pointer; white-space: nowrap;
+}
+#barre nav button:hover { background: var(--panneau2); border-color: var(--ligne); }
+#barre nav button:focus-visible, #compteur:focus-visible { outline: 3px solid var(--acc); outline-offset: 1px; }
+#aller-plus { font-size: 18px !important; line-height: 1; padding: 3px 12px 7px !important; }
+#compteur {
+  margin-left: auto;
+  background: #fff3d6; border-color: #ecd391; color: #7a5300;
+  box-shadow: 0 2px 0 #ecd391;
+}
+#compteur:hover { background: #ffecbf; }
+#menu-plus {
+  position: absolute; top: 48px; left: 0; min-width: 200px;
+  background: var(--panneau); border: 2px solid var(--ligne); border-radius: 10px;
+  box-shadow: 0 4px 0 var(--ombre); padding: 6px;
+}
+#menu-plus button {
+  display: block; width: 100%; text-align: left;
+  font: inherit; font-size: 14px; font-weight: 600; color: var(--encre);
+  background: none; border: 0; border-radius: 6px; padding: 8px 10px; cursor: pointer;
+}
+#menu-plus button:hover { background: var(--panneau2); }
 
 #bandeau {
-  position: fixed; top: 0; left: 0; right: 0;
+  position: fixed; top: 0; left: 0; right: 0; z-index: 9;
   background: #fbe3d8; color: var(--acc-fonce);
-  padding: 8px 16px; text-align: center; font-size: 13px; font-weight: 600;
+  padding: 8px 16px; text-align: center; font-size: 14px; font-weight: 700;
   border-bottom: 2px solid var(--ligne);
   cursor: pointer;
 }
+#barre:not([hidden]) + #bandeau { top: 52px; }
 
-/* La bulle de Clawd : elle suit sa tête */
-.bulle {
-  position: fixed; left: 50%; top: 30%;
-  transform: translate(-50%, calc(-100% - 14px));
-  max-width: min(440px, 80vw);
-  padding: 12px 16px;
-  background: var(--panneau);
-  border: 2px solid var(--ligne);
-  border-radius: 10px;
-  box-shadow: 4px 4px 0 var(--ombre);
-  font-size: 17px; font-weight: 600; text-align: center;
-  pointer-events: none;
-}
-.bulle::after {
-  content: ""; position: absolute; left: 50%; bottom: -10px;
-  width: 16px; height: 16px; margin-left: -8px;
-  background: var(--panneau);
-  border-right: 2px solid var(--ligne); border-bottom: 2px solid var(--ligne);
-  transform: rotate(45deg);
-}
-.bulle.apparait { animation: apparait .3s cubic-bezier(.2,1.4,.5,1); }
-@keyframes apparait { from { opacity: 0; transform: translate(-50%, calc(-100% - 4px)) scale(.85); } }
-
-/* Le panneau des questions, posé en bas, par-dessus la scène */
+/* ---- La boîte de dialogue ------------------------------------------------ */
 #panneau {
-  position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
-  width: min(560px, 94vw);
-  max-height: 52vh; overflow-y: auto;
-  padding: 14px 16px;
+  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 8;
+  width: min(880px, calc(100vw - 24px));
+  max-height: 60vh;
+  display: grid; grid-template-columns: auto 1fr; gap: 16px; align-items: start;
+  padding: 16px 18px 16px 16px;
   background: var(--panneau);
-  border: 2px solid var(--ligne); border-left: 6px solid var(--acc);
-  border-radius: 6px;
-  box-shadow: 6px 6px 0 var(--ombre);
-  display: flex; flex-direction: column; gap: 10px;
+  border: 3px solid var(--encre);
+  border-radius: 16px;
+  box-shadow: 0 6px 0 rgba(58,52,45,.85), 0 14px 30px rgba(70,50,30,.18);
 }
 
-#progression { font-size: 12px; font-weight: 700; color: var(--doux); text-transform: uppercase; letter-spacing: .04em; }
-.barre { height: 6px; margin-top: 5px; background: var(--panneau2); border: 1px solid var(--ligne); border-radius: 3px; overflow: hidden; }
+/* Le portrait : le visage de la scène 3D, posé sur le corps de Clawd */
+#portrait {
+  position: relative; width: 92px; height: 92px; margin: 4px 6px 0;
+  background: var(--clawd);
+  border-radius: 14px;
+  box-shadow: inset -7px -8px 0 rgba(169,85,58,.55), 0 4px 0 var(--clawd-fonce);
+}
+#portrait::before, #portrait::after { /* les oreilles */
+  content: ""; position: absolute; top: 30px; width: 12px; height: 26px;
+  background: var(--clawd-fonce); border-radius: 4px;
+}
+#portrait::before { left: -10px; }
+#portrait::after { right: -10px; }
+#portrait canvas { position: absolute; left: 4px; top: 12px; width: 84px; height: 66px; }
+#portrait.parle { animation: parle .35s ease-out; }
+@keyframes parle { 30% { transform: translateY(-5px) scale(1.04); } }
+
+.dialogue {
+  display: flex; flex-direction: column; gap: 10px;
+  min-width: 0; max-height: calc(60vh - 32px); overflow-y: auto;
+  padding-right: 2px;
+}
+.dialogue-tete { display: flex; align-items: center; gap: 12px; }
+.qui {
+  font-size: 13px; font-weight: 900; text-transform: uppercase; letter-spacing: .08em;
+  color: #fff; background: var(--acc-fonce); border-radius: 6px; padding: 2px 9px;
+}
+#replique { font-size: 18px; font-weight: 600; line-height: 1.4; cursor: default; }
+#replique .reste { color: transparent; }
+#replique .lecteur {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+
+#progression { flex: 1; display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 800; color: var(--doux); text-transform: uppercase; letter-spacing: .05em; }
+.barre-progression { flex: 1; max-width: 220px; height: 8px; background: var(--panneau2); border: 2px solid var(--ligne); border-radius: 99px; overflow: hidden; }
 #progression-remplie { height: 100%; width: 0; background: var(--acc); transition: width .3s; }
 
-#indice { font-size: 13px; color: var(--doux); }
+#indice { font-size: 14px; color: var(--doux); }
 
-#zone { display: flex; flex-direction: column; gap: 6px; }
+#zone { display: flex; flex-direction: column; gap: 8px; }
 #zone:empty { display: none; }
 
-input[type="text"] {
-  width: 100%; padding: 9px 12px;
+input[type="text"], textarea {
+  width: 100%; padding: 10px 12px;
   background: #fff; color: var(--encre);
-  border: 2px solid var(--ligne); border-radius: 4px;
+  border: 2px solid var(--ligne); border-radius: 10px;
   font: inherit;
 }
-input[type="text"]:focus { outline: 2px solid var(--acc); outline-offset: 0; }
+input[type="text"]:focus, textarea:focus { outline: 3px solid var(--acc); outline-offset: -1px; border-color: var(--acc); }
 
-.options { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px; }
+.options { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
 
+/* Les boutons : épais, arrondis, ils s'enfoncent quand on clique */
 .option, .bouton {
   font: inherit; color: var(--encre); cursor: pointer;
-  background: var(--panneau);
-  border: 2px solid var(--ligne); border-left-width: 6px;
-  border-radius: 4px;
-  box-shadow: 2px 2px 0 var(--ombre);
-  transition: transform .08s, box-shadow .08s, background-color .2s;
+  background: #fff;
+  border: 2px solid var(--ligne);
+  border-radius: 10px;
+  box-shadow: 0 3px 0 var(--ombre);
+  transition: transform .08s, box-shadow .08s, background-color .15s;
 }
-.option:hover, .bouton:hover { transform: translate(-1px, -1px); box-shadow: 3px 3px 0 var(--ombre); }
-.option:active, .bouton:active { transform: translate(1px, 1px); box-shadow: 0 0 0 var(--ombre); }
+.option:hover, .bouton:hover { transform: translateY(-1px); box-shadow: 0 4px 0 var(--ombre); }
+.option:active, .bouton:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ombre); }
+.option:focus-visible, .bouton:focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
 
 .option {
   display: flex; align-items: center; gap: 8px;
-  padding: 8px 10px; text-align: left; font-weight: 600;
-  border-left-color: var(--ligne);
+  padding: 9px 12px; text-align: left; font-weight: 600; font-size: 15px;
 }
-.option[aria-pressed="true"] { background: #fdf1eb; border-left-color: var(--acc); outline: 2px solid var(--acc); outline-offset: -2px; }
+.option[aria-pressed="true"] { background: #fdeee6; border-color: var(--acc); box-shadow: 0 3px 0 var(--acc-fonce); }
 .coche { font-size: 17px; width: 18px; text-align: center; }
 
-#actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+#actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; padding-bottom: 4px; }
 #actions:empty { display: none; }
-.bouton { padding: 8px 16px; font-weight: 800; border-left-color: var(--acc); }
-.bouton.principal { background: var(--acc); color: #fff; border-color: var(--acc-fonce); }
-.bouton.principal:hover { background: var(--acc-fonce); }
-.bouton.discret { border-left-color: var(--poudre); color: var(--doux); }
-.bouton:disabled { opacity: .5; cursor: wait; }
+.bouton { padding: 9px 18px; font-weight: 800; font-size: 15px; }
+.bouton.principal { background: var(--acc); color: #fff; border-color: var(--acc-fonce); box-shadow: 0 3px 0 var(--acc-fonce); }
+.bouton.principal:hover { background: #e08c66; box-shadow: 0 4px 0 var(--acc-fonce); }
+.bouton.principal:active { box-shadow: 0 1px 0 var(--acc-fonce); }
+.bouton.discret { background: var(--panneau2); color: var(--encre); }
+.bouton:disabled { opacity: .5; cursor: wait; transform: none; }
 
 details summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--doux); }
 .fichier { margin-top: 8px; }
@@ -148,7 +204,7 @@ pre {
 ul.fait { padding-left: 18px; font-size: 13px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .bulle.apparait { animation: none; }
+  #portrait.parle { animation: none; }
   .option, .bouton { transition: none; }
 }
 
@@ -187,14 +243,7 @@ textarea.demande { width: 100%; box-sizing: border-box; resize: vertical; min-he
 label.etiquette > span { display: block; margin-bottom: 3px; }
 label.etiquette input, label.etiquette textarea { width: 100%; box-sizing: border-box; font-weight: 400; color: inherit; }
 
-/* Les coûts : compteur du jour, conseils, labo */
-#compteur {
-  position: fixed; top: 12px; left: 12px; z-index: 5;
-  background: #fdfbf6; color: var(--acc-fonce); font: inherit; font-size: 13px; font-weight: 700;
-  border: 2px solid var(--ligne); border-left: 5px solid var(--acc); border-radius: 6px;
-  padding: 6px 12px; cursor: pointer; box-shadow: 2px 2px 0 var(--ombre, #0002);
-}
-#bandeau:not([hidden]) ~ #compteur { top: 46px; }
+/* Les coûts : conseils, labo */
 .conseil { display: flex; gap: 10px; align-items: center; justify-content: space-between; background: #fff7d9; border: 1px solid #ecd98f; border-radius: 8px; padding: 8px 10px; margin: 6px 0; font-size: 13px; line-height: 1.4; }
 .conseil .bouton { flex: none; padding: 5px 10px; font-size: 12px; }
 .labo { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 4px 0 8px; }

@@ -10,18 +10,40 @@
 <body>
   <div id="scene" aria-hidden="true"></div>
   <div id="etiquettes" aria-hidden="true"></div>
-  <p id="bulle" class="bulle" hidden></p>
-  <div id="bandeau" hidden></div>
-  <button id="compteur" type="button" hidden></button>
 
-  <section id="panneau" hidden>
-    <div id="progression" hidden>
-      <span id="progression-texte"></span>
-      <div class="barre"><div id="progression-remplie"></div></div>
+  <!-- La barre du haut : toujours là une fois l'open space construit -->
+  <header id="barre" hidden>
+    <span class="marque">OpenSpace</span>
+    <nav aria-label="Menu">
+      <button type="button" id="aller-maison">🏠 Open space</button>
+      <button type="button" id="aller-equipe">👥 Mon équipe</button>
+      <button type="button" id="aller-ia">🔌 Mes IA</button>
+      <button type="button" id="aller-dossier">📁 Mon dossier</button>
+      <button type="button" id="aller-plus" aria-haspopup="menu" aria-expanded="false" title="Plus">⋯</button>
+    </nav>
+    <button id="compteur" type="button" title="Mes dépenses"></button>
+    <div id="menu-plus" role="menu" hidden>
+      <button type="button" role="menuitem" id="refaire-accueil">Refaire l'accueil</button>
     </div>
-    <p id="indice" hidden></p>
-    <div id="zone"></div>
-    <div id="actions"></div>
+  </header>
+  <div id="bandeau" hidden></div>
+
+  <!-- La boîte de dialogue : Clawd parle, tu choisis, au même endroit -->
+  <section id="panneau" hidden>
+    <div id="portrait" aria-hidden="true"><canvas id="portrait-visage" width="256" height="200"></canvas></div>
+    <div class="dialogue">
+      <div class="dialogue-tete">
+        <span class="qui">Clawd</span>
+        <div id="progression" hidden>
+          <span id="progression-texte"></span>
+          <div class="barre-progression"><div id="progression-remplie"></div></div>
+        </div>
+      </div>
+      <p id="replique" hidden><span class="lecteur" aria-live="polite"></span><span class="ecrit" aria-hidden="true"></span><span class="reste" aria-hidden="true"></span></p>
+      <p id="indice" hidden></p>
+      <div id="zone"></div>
+      <div id="actions"></div>
+    </div>
   </section>
 
   <script src="vendor/three.min.js"></script>

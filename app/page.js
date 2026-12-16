@@ -10,7 +10,7 @@ const S = window.Scene3D
 const EMB = window.Embauche
 
 const $ = id => document.getElementById(id)
-const bulle = $('bulle')
+const replique = $('replique')
 const panneau = $('panneau')
 const indice = $('indice')
 const zone = $('zone')
@@ -27,19 +27,47 @@ const etat = { reponses: reponsesVides(), index: 0, relance: false, maison: null
 //  Petits outils d'affichage
 // ---------------------------------------------------------------------------
 
-// La bulle suit la tête de Clawd, image par image.
-S.surImage(({ tete }) => {
-  bulle.style.left = tete.x + 'px'
-  bulle.style.top = tete.y + 'px'
+// Le portrait de Clawd recopie, image par image, le visage de la scène 3D :
+// il cligne des yeux et change d'expression en même temps que lui.
+const portrait = $('portrait-visage').getContext('2d')
+S.surImage(() => {
+  const v = !panneau.hidden && S.visage()
+  if (!v) return
+  portrait.clearRect(0, 0, 256, 200)
+  portrait.drawImage(v, 0, 0)
 })
 
+// Ce que dit Clawd s'écrit lettre après lettre, comme dans un jeu (moins d'une
+// seconde ; un clic dans la boîte l'affiche d'un coup). Le reste du texte est
+// déjà là, invisible : la boîte ne change pas de taille pendant l'écriture.
+// Un lecteur d'écran reçoit la phrase entière, une seule fois.
+const lent = window.matchMedia('(prefers-reduced-motion: reduce)')
+let frappe = 0
+let finirFrappe = () => {}
 function dire(texte) {
-  bulle.hidden = !texte
-  bulle.textContent = texte || ''
-  bulle.classList.remove('apparait')
-  void bulle.offsetWidth
-  bulle.classList.add('apparait')
+  texte = texte || ''
+  clearInterval(frappe)
+  const [lecteur, ecrit, reste] = replique.children
+  replique.dataset.texte = texte
+  replique.hidden = !texte
+  lecteur.textContent = texte
+  if (!texte) return
+  if (panneau.hidden) montrerPanneau()
+  const p = $('portrait')
+  p.classList.remove('parle'); void p.offsetWidth; p.classList.add('parle')
+  let n = 0
+  const ecrire = () => {
+    ecrit.textContent = texte.slice(0, n)
+    reste.textContent = texte.slice(n)
+    if (n >= texte.length) clearInterval(frappe)
+  }
+  finirFrappe = () => { n = texte.length; ecrire() }
+  if (lent.matches) return finirFrappe()
+  const pas = Math.max(1, Math.ceil(texte.length / 40))
+  ecrire()
+  frappe = setInterval(() => { n = Math.min(texte.length, n + pas); ecrire() }, 18)
 }
+panneau.addEventListener('click', () => finirFrappe())
 
 function preciser(texte) {
   indice.hidden = !texte
@@ -49,7 +77,7 @@ function preciser(texte) {
 let ecranNo = 0 // change à chaque écran : une réponse tardive ne dessine pas sur le suivant
 function vider() {
   ecranNo++
-  if (!etat.maison) $('compteur').hidden = true
+  majBarre()
   zone.replaceChildren()
   actions.replaceChildren()
   preciser('')
@@ -67,6 +95,47 @@ function montrerPanneau(oui = true) {
   panneau.hidden = !oui
   ajusterCadrage()
 }
+
+// ---------------------------------------------------------------------------
+//  La barre du haut : le menu permanent, une fois l'open space construit.
+//  Rien ne s'y ouvre pendant qu'un collègue travaille.
+// ---------------------------------------------------------------------------
+
+const barre = $('barre')
+const menuPlus = $('menu-plus')
+const boutonPlus = $('aller-plus')
+
+function majBarre() {
+  barre.hidden = !etat.maison
+  if (barre.hidden) fermerMenu()
+}
+
+function fermerMenu() {
+  menuPlus.hidden = true
+  boutonPlus.setAttribute('aria-expanded', 'false')
+}
+
+const allerA = ouvrir => () => {
+  fermerMenu()
+  if (!etat.maison || tache.enCours) return
+  emb.poste = null // une embauche en cours est abandonnée, comme avec « Annuler »
+  ouvrir()
+}
+$('aller-maison').addEventListener('click', allerA(() => maison(etat.maison)))
+$('aller-equipe').addEventListener('click', allerA(() => etat.equipe.length ? choisirCollegue() : embaucher()))
+$('aller-ia').addEventListener('click', allerA(() => mesIA()))
+$('aller-dossier').addEventListener('click', () => { fermerMenu(); window.openspace.ouvrirDossier() })
+$('refaire-accueil').addEventListener('click', allerA(() => refaireAccueil(etat.maison)))
+boutonPlus.addEventListener('click', () => {
+  const ouvrir = menuPlus.hidden
+  menuPlus.style.left = boutonPlus.offsetLeft + 'px'
+  menuPlus.hidden = !ouvrir
+  boutonPlus.setAttribute('aria-expanded', String(ouvrir))
+})
+document.addEventListener('click', e => {
+  if (!menuPlus.hidden && !e.target.closest('#menu-plus, #aller-plus')) fermerMenu()
+})
+document.addEventListener('keydown', e => { if (e.key === 'Escape') fermerMenu() })
 
 function bouton(texte, auClic, style = '') {
   const b = document.createElement('button')
@@ -520,6 +589,7 @@ function maison(sauve, equipe = etat.equipe) {
   vider()
   etat.maison = sauve
   etat.equipe = equipe
+  majBarre()
   S.definirPieces((sauve.pieces || []).map(p => ({ cle: p.cle, nom: p.nom })))
   S.definirEquipe(equipe)
   S.clawdVers('bureau')
@@ -533,24 +603,7 @@ function maison(sauve, equipe = etat.equipe) {
     : ''
   preciser(nouvelle + (zones
     ? 'Pour embaucher un collègue, clique sur le nom d\'une zone, ou sur le bouton.'
-    : 'Ajoute d\'abord un chantier avec « Refaire l\'accueil » : chaque collègue travaille dans une zone.'))
-
-  bouton('Voir mon dossier', () => window.openspace.ouvrirDossier(), 'discret')
-  bouton('Refaire l\'accueil', () => {
-    etat.maison = null
-    etat.reponses = {
-      ...reponsesVides(),
-      prenom: sauve.prenom || '',
-      niveau: sauve.niveau || '',
-      style: sauve.style || '',
-      aides: Array.isArray(sauve.aides) ? sauve.aides : [],
-      aideAutre: sauve.aideAutre || '',
-    }
-    etat.index = 0
-    S.definirPieces([])
-    poser()
-  }, 'discret')
-  bouton('Mes IA', mesIA, 'discret')
+    : 'Ajoute d\'abord un chantier : en haut à droite, « ⋯ » puis « Refaire l\'accueil ». Chaque collègue travaille dans une zone.'))
   const ici = ecranNo
   majCompteur().then(d => {
     const conseil = d && d.conseils.find(x => x.cle !== 'fiche') // les 👎 : le tour s'en charge
@@ -568,6 +621,22 @@ function maison(sauve, equipe = etat.equipe) {
   if (equipe.length) bouton(equipe.some(peutTravailler) ? 'Confier une tâche' : 'Mon équipe', () => choisirCollegue(), 'principal')
   if (zones) bouton('Embaucher un collègue', () => embaucher(), equipe.length ? 'discret' : 'principal')
   montrerPanneau()
+}
+
+/** Reprendre l'accueil, en gardant ce qu'on sait déjà de la personne. */
+function refaireAccueil(sauve) {
+  etat.maison = null
+  etat.reponses = {
+    ...reponsesVides(),
+    prenom: sauve.prenom || '',
+    niveau: sauve.niveau || '',
+    style: sauve.style || '',
+    aides: Array.isArray(sauve.aides) ? sauve.aides : [],
+    aideAutre: sauve.aideAutre || '',
+  }
+  etat.index = 0
+  S.definirPieces([])
+  poser()
 }
 
 // ---------------------------------------------------------------------------
@@ -892,7 +961,7 @@ function choisirCollegue(zoneVoulue) {
       : `Travaille avec ${NOM_IA[c.ia] || c.ia}, qui n'est pas activée : va dans « Mes IA ».`
     const boutons = document.createElement('span')
     const b = document.createElement('button')
-    b.type = 'button'; b.className = 'bouton' + (parClaude ? ' principal' : '')
+    b.type = 'button'; b.className = 'bouton'
     b.textContent = parClaude ? 'Lui confier une tâche' : 'Sa fiche'
     b.addEventListener('click', () => parClaude ? ficheCollegue(c.zone, c.fichier) : ecranFiche(c.zone, c.fichier))
     boutons.append(b)
@@ -1327,8 +1396,10 @@ async function majCompteur() {
   let d = null
   try { d = await window.openspace.depenses() } catch { /* rien */ }
   if (!d || !etat.maison) { b.hidden = true; return null }
-  b.hidden = !d.jour.taches
-  b.textContent = `Aujourd'hui : ${d.jour.taches} tâche${d.jour.taches > 1 ? 's' : ''} · ${nombre(d.jour.jetons)} tokens · ${dollars(d.jour.coutUSD)} ›`
+  b.hidden = false
+  b.textContent = d.jour.taches
+    ? `💸 ${nombre(d.jour.jetons)} tokens aujourd'hui · ${dollars(d.jour.coutUSD)}`
+    : '💸 0 token aujourd\'hui'
   b.onclick = () => { if (!tache.enCours) mesDepenses() }
   return d
 }
