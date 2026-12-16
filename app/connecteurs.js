@@ -28,7 +28,11 @@ const CATALOGUE = [
     cle: 'codex',
     nom: 'Codex (OpenAI)',
     exe: 'codex',
-    dossiers: () => [],
+    // l'installeur officiel (install.ps1) range codex.exe ici sous Windows
+    // (script lu le 2026-12-16). Une installation par npm ne laisse qu'un
+    // codex.cmd, qu'on ne lance pas : l'installeur officiel propose d'ailleurs
+    // de la remplacer.
+    dossiers: env => [path.join(env.LOCALAPPDATA || '', 'Programs', 'OpenAI', 'Codex', 'bin')],
     doc: 'https://learn.chatgpt.com/docs/non-interactive-mode',
   },
 ]

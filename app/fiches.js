@@ -331,6 +331,11 @@ function migrerPasserelle(texte) {
   if (vue(texte).ia === 'claude') return null
   let nouveau = String(texte).replace(/(?:& )?"[^"\n]*[\\/](agy\.ps1|agy|codex)(?:\.exe|\.cmd)?"/g, (_, nom) => nom)
   // et il rend le résultat lui-même, pas seulement « c'est fait »
+  // Codex : --json pour savoir ce qu'il consomme, et comment lire sa réponse
+  if (vue(texte).ia === 'codex' && !nouveau.includes('exec --json')) {
+    nouveau = nouveau.replace(/\bcodex exec --skip-git-repo-check\b/g, 'codex exec --json --skip-git-repo-check')
+    if (!nouveau.includes(A.LECTURE_CODEX[0])) nouveau = nouveau.replace(/^(3\. Codex travaille en LECTURE SEULE.*)$/m, (l) => l + '\n' + A.LECTURE_CODEX.join('\n'))
+  }
   if (!nouveau.includes(A.REGLE_RENDU)) nouveau = nouveau.replace(/^(- Revérifie TOUJOURS .*)$/m, (l) => l + '\n' + A.REGLE_RENDU)
   return nouveau === texte ? null : nouveau
 }

@@ -117,6 +117,12 @@ const terminal = systeme => TERMINAUX[systeme === 'win32' ? 'win32' : 'autre']
 const outilsPasserelle = systeme => [terminal(systeme).outil, 'Read', 'Glob', 'Grep']
 
 const NOM_IA = { antigravity: 'Antigravity', codex: 'Codex' }
+// Codex avec --json : une ligne JSON par étape (doc OpenAI « Non-interactive
+// mode », lue le 2026-12-16). Sans --json, on ne saurait pas ce qu'il consomme.
+const LECTURE_CODEX = [
+  '   La commande affiche une ligne JSON par étape. Sa réponse est le champ `text` de la ligne `"type":"agent_message"`.',
+  '   ⚠️ S\'il n\'y a pas de ligne `"type":"turn.completed"`, ou s\'il y a une ligne `"type":"turn.failed"` ou `"type":"error"`, considère que ce n\'est PAS fait.',
+]
 // Sans elle, il répond « c'est fait et vérifié » sans montrer le résultat (vu le 2026-12-16).
 const REGLE_RENDU = '- Dans ta réponse finale, donne le résultat LUI-MÊME (le texte rendu, ou la liste des fichiers créés), pas seulement que c\'est fait.'
 
@@ -181,8 +187,9 @@ function sectionPasserelle(cle, info) {
   if (cle === 'codex') {
     return [...debut,
       `2. Lance-la avec cette commande ${t.outil}, et aucune autre ${REGLE_APOSTROPHES} :`,
-      '   `' + x + ' exec --skip-git-repo-check \'ta consigne\'`',
+      '   `' + x + ' exec --json --skip-git-repo-check \'ta consigne\'`',
       '3. Codex travaille en LECTURE SEULE : il rend sa réponse en texte et ne modifie aucun fichier.',
+      ...LECTURE_CODEX,
       '   S\'il refuse faute de connexion, demande à la personne de se connecter à Codex une fois.',
       ...fin]
   }
@@ -301,5 +308,5 @@ function lireEquipe(racine, etat) {
 
 module.exports = {
   normaliser, slug, outilsDe, planifier, embaucher, lireEquipe, contenu,
-  ligne, yaml, DOSSIER_AGENTS, PHRASE_INTERDIT, REPERE_NOM, commandePasserelle, NOM_IA, REGLE_RENDU,
+  ligne, yaml, DOSSIER_AGENTS, PHRASE_INTERDIT, REPERE_NOM, commandePasserelle, NOM_IA, REGLE_RENDU, LECTURE_CODEX,
 }

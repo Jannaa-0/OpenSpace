@@ -157,8 +157,15 @@ function usageAutreIA(evenements) {
       if (!b || b.type !== 'tool_result') continue
       const s = texteOutil(b.content)
       for (const m of s.matchAll(/"total_tokens"\s*:\s*(\d+)/g)) { jetons += Number(m[1]); appels++ }
-      const c = s.match(/tokens used[\s:]*(\d[\d\s,.]*)/i)
-      if (c) { jetons += Number(c[1].replace(/[^\d]/g, '')); appels++ }
+      // Codex (--json) : une ligne « turn.completed » par tour, avec son usage.
+      // On additionne entrée + sortie. input_tokens semble comprendre déjà
+      // cached_input_tokens (24 763 dont 24 448 dans l'exemple d'OpenAI) ; la doc
+      // ne le dit pas noir sur blanc.
+      for (const m of s.matchAll(/"type"\s*:\s*"turn\.completed"[^\n]*/g)) {
+        const n = k => Number((m[0].match(new RegExp('"' + k + '"\\s*:\\s*(\\d+)')) || [])[1] || 0)
+        const t = n('input_tokens') + n('output_tokens')
+        if (t) { jetons += t; appels++ }
+      }
     }
   }
   return appels ? { jetons, appels } : null

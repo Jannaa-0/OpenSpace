@@ -20,6 +20,11 @@ test('on trouve un .exe dans le PATH ; un .cmd est ignoré sous Windows (pas de 
   assert.equal(C.trouverExe('codex', env, existe, [], true), null)
 })
 
+test('le dossier de l\'installeur officiel de Codex est connu', () => {
+  const c = C.CATALOGUE.find(x => x.cle === 'codex')
+  assert.deepEqual(c.dossiers({ LOCALAPPDATA: 'C:\\L' }), [require('node:path').join('C:\\L', 'Programs', 'OpenAI', 'Codex', 'bin')])
+})
+
 test('les dossiers connus complètent le PATH (installeur officiel d\'agy)', () => {
   const f = path.join('C:\\L', 'agy', 'bin', 'agy.exe')
   assert.equal(C.trouverExe('agy', { PATH: '' }, x => x === f, [path.join('C:\\L', 'agy', 'bin')], true), f)

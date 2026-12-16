@@ -147,6 +147,14 @@ test('le flux d\'une passerelle : le bilan de Claude ET ce qu\'a consommé l\'au
   const r = T.lireResultat({ sortie: lignes.map(l => JSON.stringify(l)).join('\n') })
   assert.deepEqual([r.ok, r.texte, r.jetons, r.coutUSD], [true, 'Fait.', 4000, 0.0016])
   assert.deepEqual(r.autre, { jetons: 11000, appels: 2 })
-  assert.equal(T.usageAutreIA([{ type: 'user', message: { content: [{ type: 'tool_result', content: 'codex… tokens used 1 234' }] } }]).jetons, 1234)
+  // Codex --json : l'exemple de la doc OpenAI (24 763 + 122)
+  const codex = [
+    '{"type":"thread.started","thread_id":"0199a213-81c0-7800-8aa1-bbab2a035a53"}',
+    '{"type":"turn.started"}',
+    '{"type":"item.completed","item":{"id":"item_3","type":"agent_message","text":"Repo contains docs, sdk, and examples directories."}}',
+    '{"type":"turn.completed","usage":{"input_tokens":24763,"cached_input_tokens":24448,"output_tokens":122,"reasoning_output_tokens":0}}',
+  ].join('\n')
+  assert.deepEqual(T.usageAutreIA([{ type: 'user', message: { content: [{ type: 'tool_result', content: codex }] } }]), { jetons: 24885, appels: 1 })
+  assert.equal(T.usageAutreIA([{ type: 'user', message: { content: [{ type: 'tool_result', content: '{"type":"turn.started"}' }] } }]), null)
   assert.equal(T.lireResultat({ sortie: JSON.stringify({ result: 'x', usage: {} }) }).autre, null)
 })

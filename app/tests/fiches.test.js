@@ -114,6 +114,21 @@ test('un collègue inconnu n\'est jamais trouvé', () => {
   assert.equal(F.trouver(racine, etat, 'travail', 'redac').ok, false)
 })
 
+test('une ancienne fiche Codex passe à --json et apprend à lire la réponse', () => {
+  const vieille = [
+    '---', 'name: codo', 'tools: PowerShell, Read', 'model: haiku', '---', '',
+    '2. Lance-la avec cette commande PowerShell, et aucune autre :',
+    '   `& "C:\\outils\\codex.exe" exec --skip-git-repo-check \'ta consigne\'`',
+    '3. Codex travaille en LECTURE SEULE : il rend sa réponse en texte et ne modifie aucun fichier.',
+    '- Revérifie TOUJOURS ce que Codex rend avant de dire que c\'est fait.',
+    '<!-- openspace:nom=Codo -->', '<!-- openspace:ia=codex -->', '',
+  ].join('\n')
+  const n = F.migrerPasserelle(vieille)
+  assert.ok(n.includes("`codex exec --json --skip-git-repo-check 'ta consigne'`"))
+  assert.ok(n.includes(A.LECTURE_CODEX.join('\n')))
+  assert.equal(F.migrerPasserelle(n), null, 'une seule fois')
+})
+
 test('une ancienne fiche passerelle (chemin du PC) est réécrite par le nom de la commande', () => {
   const vieille = [
     '---', 'name: gemix', 'tools: PowerShell, Read', 'model: haiku', '---', '',

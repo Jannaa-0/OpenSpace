@@ -135,8 +135,10 @@ test('Antigravity par sa commande officielle : on lit le statut, pas seulement l
 test('Codex : commande exec, lecture seule, repère ia=codex', () => {
   const codex = { codex: { mode: 'officiel', chemin: 'C:\\outils\\codex.exe', systeme: 'win32' } }
   const c = agents.planifier(dossierTemp(), ETAT, { ...POSTE, executant: 'codex' }, codex).contenu
-  assert.ok(c.includes('`codex exec --skip-git-repo-check \'ta consigne\'`'))
+  assert.ok(c.includes('`codex exec --json --skip-git-repo-check \'ta consigne\'`'))
   assert.match(c, /LECTURE SEULE/)
+  assert.match(c, /champ `text` de la ligne `"type":"agent_message"`/)
+  assert.match(c, /`"type":"turn.failed"`/)
   assert.match(c, /<!-- openspace:ia=codex -->/)
   // Codex installé mais pas accepté : refusé
   assert.deepEqual(agents.planifier(dossierTemp(), ETAT, { ...POSTE, executant: 'codex' }, {}), { ok: false, raison: 'passerelle' })
