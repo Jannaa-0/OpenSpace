@@ -32,8 +32,9 @@ const commandeInstallation = (systeme = process.platform) =>
 function dossiersClaude(env = process.env, systeme = process.platform) {
   const d = dossiersCommuns(env, systeme === 'win32')
   if (systeme === 'win32') {
-    if (env.LOCALAPPDATA) d.push(path.join(env.LOCALAPPDATA, 'Microsoft', 'WinGet', 'Links')) // WinGet
-    if (env.APPDATA) d.push(path.join(env.APPDATA, 'npm', 'node_modules', '@anthropic-ai', 'claude-code', 'bin')) // npm
+    const W = path.win32
+    if (env.LOCALAPPDATA) d.push(W.join(env.LOCALAPPDATA, 'Microsoft', 'WinGet', 'Links')) // WinGet
+    if (env.APPDATA) d.push(W.join(env.APPDATA, 'npm', 'node_modules', '@anthropic-ai', 'claude-code', 'bin')) // npm
   } else {
     const maison = env.HOME || ''
     if (maison) d.push(path.join(maison, '.npm-global', 'bin'))
@@ -48,14 +49,15 @@ function dossiersClaude(env = process.env, systeme = process.platform) {
  */
 function exeDuRaccourciNpm(env, existe, lire) {
   if (!env.APPDATA) return null
-  const raccourci = path.join(env.APPDATA, 'npm', 'claude.cmd')
+  const W = path.win32 // un raccourci Windows : chemins à la façon Windows, sur tous les systèmes
+  const raccourci = W.join(env.APPDATA, 'npm', 'claude.cmd')
   if (!existe(raccourci)) return null
   let texte = ''
   try { texte = lire(raccourci) } catch { return null }
   // ex. "%~dp0\node_modules\@anthropic-ai\claude-code\bin\claude.exe"  (%~dp0 = le dossier du raccourci)
   for (const [, brut] of texte.matchAll(/"([^"\r\n]*\.exe)"/gi)) {
-    const cible = path.normalize(brut.replace(/%~?dp0%?/i, path.dirname(raccourci) + path.sep))
-    if (/claude/i.test(path.basename(cible)) && existe(cible)) return cible
+    const cible = W.normalize(brut.replace(/%~?dp0%?/i, W.dirname(raccourci) + W.sep))
+    if (/claude/i.test(W.basename(cible)) && existe(cible)) return cible
   }
   return null
 }

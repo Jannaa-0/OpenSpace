@@ -139,13 +139,15 @@ const REGLE_RENDU = '- Dans ta réponse finale, donne le résultat LUI-MÊME (le
  * Bonus : la fiche ne contient plus le chemin du PC, elle marche ailleurs.
  */
 function commandePasserelle(cle, info) {
-  const outil = terminal(info.systeme || process.platform).outil
+  const systeme = info.systeme || process.platform
+  const outil = terminal(systeme).outil
+  const P = systeme === 'win32' ? path.win32 : path.posix // le chemin se découpe selon SON système
   const perso = cle === 'antigravity' && info.mode === 'perso'
-  const nom = perso ? path.basename(info.chemin) : cle === 'antigravity' ? 'agy' : cle
+  const nom = perso ? P.basename(info.chemin) : cle === 'antigravity' ? 'agy' : cle
   const motifs = perso ? [nom + ' new *', nom + ' send *']
     : cle === 'antigravity' ? [nom + ' -p *']
     : cle === 'codex' ? [nom + ' exec *'] : []
-  return { nom, dossier: path.dirname(info.chemin), regles: motifs.map(m => `${outil}(${m})`) }
+  return { nom, dossier: P.dirname(info.chemin), regles: motifs.map(m => `${outil}(${m})`) }
 }
 
 function sectionPasserelle(cle, info) {

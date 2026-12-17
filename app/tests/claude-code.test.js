@@ -47,9 +47,10 @@ test('un programme trouvé mais qui ne répond pas = pas installé (installation
 })
 
 test('Windows + npm : on retrouve le vrai claude.exe derrière le raccourci claude.cmd, sans le lancer', () => {
-  const npm = path.join('C:\\Users\\sam\\AppData\\Roaming', 'npm')
-  const exe = path.normalize(path.join(npm, 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe'))
-  const fichiers = new Set([path.join(npm, 'claude.cmd'), exe])
+  const W = path.win32 // un PC Windows, même quand le test tourne sur un Mac
+  const npm = W.join('C:\\Users\\sam\\AppData\\Roaming', 'npm')
+  const exe = W.join(npm, 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe')
+  const fichiers = new Set([W.join(npm, 'claude.cmd'), exe])
   const lire = () => '@ECHO off\r\n"%~dp0\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe"   %*\r\n'
   assert.equal(CC.exeDuRaccourciNpm({ APPDATA: 'C:\\Users\\sam\\AppData\\Roaming' }, f => fichiers.has(f), lire), exe)
 })

@@ -155,9 +155,9 @@ test('sur Mac, le collègue passerelle utilise Bash (PowerShell n\'existe pas)',
 
 test('la passerelle : sa commande par son nom, son dossier, et SEULEMENT ses règles', () => {
   const w = agents.commandePasserelle('antigravity', { mode: 'officiel', chemin: 'C:\\AppData\\agy\\bin\\agy.exe', systeme: 'win32' })
-  assert.deepEqual(w, { nom: 'agy', dossier: path.dirname('C:\\AppData\\agy\\bin\\agy.exe'), regles: ['PowerShell(agy -p *)'] })
+  assert.deepEqual(w, { nom: 'agy', dossier: 'C:\\AppData\\agy\\bin', regles: ['PowerShell(agy -p *)'] }) // même sur un Mac
   const m = agents.commandePasserelle('antigravity', { mode: 'officiel', chemin: '/Users/sam/.local/bin/agy', systeme: 'darwin' })
-  assert.deepEqual(m.regles, ['Bash(agy -p *)'])
+  assert.deepEqual(m, { nom: 'agy', dossier: '/Users/sam/.local/bin', regles: ['Bash(agy -p *)'] }) // même sur Windows
   assert.deepEqual(agents.commandePasserelle('codex', { mode: 'officiel', chemin: 'C:\\o\\codex.exe', systeme: 'win32' }).regles, ['PowerShell(codex exec *)'])
   assert.deepEqual(agents.commandePasserelle('antigravity', { mode: 'perso', chemin: 'C:\\o\\agy.ps1', systeme: 'win32' }).regles, ['PowerShell(agy.ps1 new *)', 'PowerShell(agy.ps1 send *)'])
 })
