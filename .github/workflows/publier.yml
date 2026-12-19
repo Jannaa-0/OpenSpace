@@ -1,0 +1,63 @@
+# Met les installeurs (.dmg Mac et .exe Windows) sur une release GitHub,
+# pour que tout le monde puisse les télécharger sans compte GitHub.
+#
+# Mode d'emploi : onglet Actions → Publier → Run workflow → Run workflow.
+# Rien à taper : par défaut, il prend les installeurs de la dernière
+# exécution réussie de « Installeurs » et les met sur la release V0.1.0.
+#
+# Il ne refabrique rien (donc ne coûte pas de minutes Mac) : il reprend
+# les fichiers déjà fabriqués par « Installeurs ».
+name: Publier
+
+on:
+  workflow_dispatch:
+    inputs:
+      etiquette:
+        description: "Release où mettre les fichiers (l'étiquette existante, ex. V0.1.0)"
+        required: true
+        default: "V0.1.0"
+      execution:
+        description: "Numéro de l'exécution « Installeurs » à publier (vide = la dernière réussie)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write   # ajouter des fichiers à la release
+  actions: read     # relire les fichiers fabriqués par « Installeurs »
+
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      ETIQUETTE: ${{ inputs.etiquette }}
+      EXECUTION: ${{ inputs.execution }}
+    steps:
+      - name: Choisir l'exécution à publier
+        run: |
+          if [ -z "$EXECUTION" ]; then
+            EXECUTION=$(gh run list --workflow installeurs.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          fi
+          if [ -z "$EXECUTION" ] || [ "$EXECUTION" = "null" ]; then
+            echo "::error::Aucune exécution réussie de « Installeurs » trouvée."
+            exit 1
+          fi
+          echo "EXECUTION=$EXECUTION" >> "$GITHUB_ENV"
+          echo "Exécution retenue : $EXECUTION"
+
+      - name: Récupérer les installeurs
+        run: gh run download "$EXECUTION" --dir installeurs
+
+      - name: Vérifier qu'il y a bien un .dmg et un .exe
+        run: |
+          find installeurs -type f -print
+          test -n "$(find installeurs -type f -name '*.dmg')" || { echo "::error::Pas de .dmg dans cette exécution."; exit 1; }
+          test -n "$(find installeurs -type f -name '*.exe')" || { echo "::error::Pas de .exe dans cette exécution."; exit 1; }
+
+      - name: Mettre les fichiers sur la release
+        run: |
+          find installeurs -type f \( -name '*.dmg' -o -name '*.exe' \) -print0 \
+            | xargs -0 gh release upload "$ETIQUETTE" --clobber
+          gh release view "$ETIQUETTE" --json assets --jq '.assets[] | .name + " (" + (.size|tostring) + " octets)"'
