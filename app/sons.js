@@ -20,7 +20,7 @@
   function appliquer(duree = 0.4) {
     if (!ctx) return
     const vers = (g, v) => { g.gain.cancelScheduledValues(ctx.currentTime); g.gain.setTargetAtTime(v, ctx.currentTime, duree / 3) }
-    vers(busSons, reglages.sons); vers(busFond, reglages.sons * 0.5); vers(busMusique, reglages.musique * 0.55)
+    vers(busSons, reglages.sons); vers(busFond, reglages.sons * 0.38); vers(busMusique, reglages.musique * 0.55)
     if (reglages.musique > 0 && !minuterie) { prochain = ctx.currentTime + 1; minuterie = setInterval(jouerMusique, 400) }
     if (reglages.musique === 0 && minuterie) { clearInterval(minuterie); minuterie = null }
   }
@@ -80,8 +80,8 @@
   }
 
   const SONS = {
-    papier() { souffle({ f: 2600, q: 0.7, v: 0.16, attaque: 0.03, chute: 0.16, vers: 1500 }); souffle({ f: 3800, q: 0.9, v: 0.09, attaque: 0.02, chute: 0.1, quand: 0.09 }) },
-    clic() { note({ f: 620, vers: 420, v: 0.06, chute: 0.06 }) },
+    papier() { souffle({ f: 2600, q: 0.7, v: 0.26, attaque: 0.03, chute: 0.16, vers: 1500 }); souffle({ f: 3800, q: 0.9, v: 0.15, attaque: 0.02, chute: 0.1, quand: 0.09 }) },
+    clic() { note({ f: 620, vers: 420, v: 0.13, chute: 0.06 }) },
     tampon() { note({ f: 170, vers: 70, v: 0.32, chute: 0.13 }); souffle({ f: 700, v: 0.14, chute: 0.05 }) },
     poste() { souffle({ f: 700, q: 1.2, v: 0.22, attaque: 0.16, chute: 0.34, vers: 3200 }); [523.3, 784].forEach((f, i) => note({ f, v: 0.06, chute: 0.7, quand: 0.34 + i * 0.1 })) },
     allumette() { souffle({ f: 3800, q: 0.6, v: 0.42, attaque: 0.05, chute: 0.5, vers: 900 }); souffle({ type: 'lowpass', f: 700, v: 0.7, attaque: 0.16, chute: 1.1, quand: 0.2, vers: 220 }) },

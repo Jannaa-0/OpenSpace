@@ -3,8 +3,8 @@
 // le compteur du jour, « comparé à d'habitude », et les conseils de Mèche.
 //
 // Les chiffres des conseils viennent du carnet de l'utilisateur, ou de
-// mesures réelles faites le 2026-12-16 (claude 2.1.326, même agent, même
-// question) : Sonnet 10 à 24× plus cher que Haiku ; tâches enchaînées 35 à
+// mesures réelles des 2026-12-16 et 2026-12-29 (claude 2.1.326, même agent, même
+// question) : Sonnet 10 à 32× plus cher que Haiku ; tâches enchaînées 35 à
 // 60 % moins chères grâce à la mémoire (cache) de la tâche d'avant.
 'use strict'
 
@@ -87,7 +87,7 @@ function conseils(carnet, equipe, maintenant = new Date()) {
     if (siennes.length >= 3 && oui >= 2 && !siennes.some(t => t.avis === 'pasbien')) {
       liste.push({
         cle: 'haiku', zone: c.zone, fichier: c.fichier,
-        texte: `${c.nom} brûle une grande flamme (Sonnet) et tout se passe bien. Essaie la balance, depuis sa fiche : sur une même question, la petite flamme (Haiku) a coûté 10 à 24 fois moins.`,
+        texte: `${c.nom} brûle une grande flamme (Sonnet) et tout se passe bien. Essaie la balance, depuis sa fiche : sur une même question, la petite flamme (Haiku) a coûté 10 à 32 fois moins.`,
       })
     }
   }

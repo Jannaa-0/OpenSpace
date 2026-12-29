@@ -94,7 +94,7 @@ Quelques repères, mesurés en vrai :
 | | Ordre de grandeur |
 |---|---|
 | Une lettre courte avec la petite flamme (Haiku) | 5 000 à 20 000 tokens (0,5 à 2 bûches), soit **0,0005 à 0,002 $** au prix API |
-| La même avec la grande flamme (Sonnet) | **10 à 25 fois plus cher** que Haiku |
+| La même avec la grande flamme (Sonnet) | **10 à 32 fois plus cher** que Haiku |
 | Juste pour qu'un Lumignon démarre | **plusieurs milliers de tokens** : il relit sa fiche et ses consignes. Regrouper tes demandes coûte donc moins cher. |
 | Un Lumignon qui passe par une autre IA | le travail de Claude, **plus** celui de l'autre IA, pris sur ton compte Google ou OpenAI |
 

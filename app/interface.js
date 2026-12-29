@@ -572,7 +572,7 @@
       ouvrir({ nom: 'balance', id, titre: 'La balance', sous: 'Lis les deux, puis choisis.', portrait: portraitDe(c), vue: ['lumignon', id], corps: [
         r.comparaison.ratioCout > 0 && el('p.avis', `Sur cette demande, la grande flamme a coûté ${nombre(r.comparaison.ratioCout, 1)} fois le prix de la petite. Est-ce que ça se voit dans la réponse ?`),
         el('div.deux', cote('Petite flamme', r.haiku), cote('Grande flamme', r.sonnet))],
-        pied: ['haiku', 'sonnet'].map(m => bouton(`Garder la ${m === 'haiku' ? 'petite' : 'grande'}`, async () => { await api.modifierFiche(c.zone, c.fichier, { modele: m }); await relire(); fermer(); mot(`${c.nom} garde la ${m === 'haiku' ? 'petite' : 'grande'} flamme.`) }, { sorte: m === r.actuel ? '' : 'fort' })) })
+        pied: ['haiku', 'sonnet'].map(m => bouton(`Garder la ${m === 'haiku' ? 'petite' : 'grande'}`, async () => { await api.modifierFiche(c.zone, c.fichier, { modele: m }); await relire(); fermer(); mot(`${c.nom} garde la ${m === 'haiku' ? 'petite' : 'grande'} flamme.`) }, { sorte: '' })) })
     }
     const b = bouton('Peser', () => peser(false), { sorte: 'fort', ic: 'balance' })
     ouvrir({ nom: 'balance', id, titre: 'La balance', sous: 'La même demande aux deux flammes, pour voir si la grande vaut son bois.', portrait: portraitDe(c), vue: ['lumignon', id], avant: () => ecranFiche(id),
