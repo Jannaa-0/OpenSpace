@@ -1,8 +1,8 @@
 // OpenSpace — processus principal (le seul qui a le droit de lancer Claude Code).
 // La page (index.html) n'a AUCUN accès au système : elle passe par preload.js,
-// qui n'expose que deux fonctions. Moindre privilège, appliqué à l'appli.
+// qui n'expose qu'une liste d'actions fixe. Moindre privilège, appliqué à l'appli.
 
-const { app, BrowserWindow, ipcMain, shell } = require('electron')
+const { app, BrowserWindow, ipcMain, shell, dialog, Notification } = require('electron')
 const { spawn } = require('node:child_process')
 const path = require('node:path')
 const fs = require('node:fs')
@@ -14,6 +14,8 @@ const taches = require('./taches')
 const fiches = require('./fiches')
 const couts = require('./couts')
 const diagnostic = require('./diagnostic')
+const maison = require('./maison')
+const J = require('./jeu-donnees')
 
 // Sur Mac, une appli ouverte depuis le Finder ne reçoit pas le PATH du
 // Terminal : sans lui, Claude Code est « introuvable ». On le récupère
@@ -59,8 +61,10 @@ async function listeIA() {
   }))
 }
 
+/** La date d'ici (pas celle de Londres : après minuit, elles diffèrent). */
 function aujourdhui() {
-  return new Date().toISOString().slice(0, 10)
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 // Le binaire officiel, déjà installé et connecté par l'utilisateur.
@@ -76,78 +80,19 @@ async function etatClaude() {
   return { ...resume, commande: claudeCode.commandeInstallation() }
 }
 
-// Appel sobre, mesuré le 2026-12-15 : ~1 000 jetons au lieu de ~90 000.
-// --strict-mcp-config est ce qui fait la différence (les serveurs MCP de
-// l'utilisateur pèsent ~89 000 jetons de définitions d'outils).
-const OPTIONS_SOBRES = [
-  '--model', 'haiku',
-  '--tools', '',
-  '--no-session-persistence',
-  '--disable-slash-commands',
-  '--strict-mcp-config',
-]
-
-const CONSIGNE = [
-  'Tu es Clawd, le petit manager mignon de l\'application OpenSpace.',
-  'Tu aides la personne à construire son équipe d\'agents Claude Code.',
-  'Réponds en français, avec chaleur, en trois phrases au plus.',
-].join(' ')
-
-const LONGUEUR_MAX = 2000
-const DELAI_MAX_MS = 120_000
-
-function demander(question) {
-  return new Promise(resolve => {
-    if (typeof question !== 'string' || !question.trim()) {
-      return resolve({ ok: false, raison: 'vide' })
-    }
-    const texte = question.slice(0, LONGUEUR_MAX)
-
-    // La question passe par l'entrée standard, jamais par la ligne de commande :
-    // aucun guillemet ni retour à la ligne de l'utilisateur ne peut s'y glisser.
-    if (!cheminClaude) return resolve({ ok: false, raison: 'absent' })
-    const enfant = spawn(
-      cheminClaude,
-      ['-p', '--output-format', 'json', ...OPTIONS_SOBRES, '--system-prompt', CONSIGNE],
-      { windowsHide: true, cwd: app.getPath('userData') },
-    )
-
-    let sortie = ''
-    let erreurs = ''
-    const minuterie = setTimeout(() => enfant.kill(), DELAI_MAX_MS)
-
-    enfant.stdout.on('data', d => { sortie += d })
-    enfant.stderr.on('data', d => { erreurs += d })
-    enfant.on('error', () => {
-      clearTimeout(minuterie)
-      resolve({ ok: false, raison: 'absent' })
-    })
-    enfant.on('close', () => {
-      clearTimeout(minuterie)
-      try {
-        const j = JSON.parse(sortie)
-        const u = j.usage ?? {}
-        resolve({
-          ok: !j.is_error,
-          texte: j.result ?? '',
-          jetons: (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0)
-            + (u.cache_creation_input_tokens ?? 0) + (u.output_tokens ?? 0),
-        })
-      } catch {
-        resolve({ ok: false, raison: 'illisible', detail: (erreurs || sortie).slice(0, 400) })
-      }
-    })
-
-    enfant.stdin.end(texte)
-  })
-}
+let fenetre = null
+const versPage = (canal, donnees) => { if (fenetre && !fenetre.isDestroyed()) fenetre.webContents.send(canal, donnees) }
 
 function ouvrirFenetre() {
-  const fenetre = new BrowserWindow({
-    width: 900,
-    height: 680,
-    backgroundColor: '#faf6ee',
+  fenetre = new BrowserWindow({
+    width: 1280,
+    height: 800,
+    minWidth: 900,
+    minHeight: 620,
+    show: false, // montrée une fois dessinée : pas d'éclair blanc
+    backgroundColor: '#23264a',
     title: 'OpenSpace',
+    autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -155,10 +100,23 @@ function ouvrirFenetre() {
       sandbox: true,
     },
   })
+  fenetre.once('ready-to-show', () => fenetre.show())
 
   // La page ne va nulle part ailleurs et n'ouvre aucune fenêtre.
   fenetre.webContents.on('will-navigate', e => e.preventDefault())
   fenetre.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+
+  // Quitter pendant qu'un Lumignon travaille : on demande avant de perdre son travail.
+  fenetre.on('close', e => {
+    if (!enCours.size || process.env.OPENSPACE_ESSAI) return
+    const choix = dialog.showMessageBoxSync(fenetre, {
+      type: 'question', buttons: ['Rester', 'Quitter quand même'], defaultId: 0, cancelId: 0, title: 'OpenSpace',
+      message: enCours.size > 1 ? `${enCours.size} Lumignons travaillent encore.` : 'Un Lumignon travaille encore.',
+      detail: 'Si tu quittes maintenant, leur travail s\'arrête et leur réponse est perdue.',
+    })
+    if (choix === 0) e.preventDefault()
+  })
+  fenetre.on('closed', () => { fenetre = null })
 
   fenetre.loadFile(path.join(__dirname, 'index.html'))
 }
@@ -174,20 +132,29 @@ ipcMain.handle('claude:connecter', async () => {
 })
 ipcMain.handle('claude:offres', () => shell.openExternal('https://claude.com/pricing'))
 ipcMain.handle('claude:aide', () => shell.openExternal('https://code.claude.com/docs/en/setup'))
-ipcMain.handle('claude:demander', (_e, question) => demander(question))
 
 // L'accueil. La page envoie des réponses ; c'est ICI qu'elles sont revalidées
 // et transformées en fichiers. La page ne choisit jamais un chemin.
-ipcMain.handle('openspace:etat', async () => {
-  const etat = arbo.lireEtat(racine())
-  const t = await trouves(), choix = ia.lireChoix(racine())
+/** Tout ce que la page a besoin de savoir pour dessiner la maison. */
+async function toutLire() {
+  const r = racine(), etat = arbo.lireEtat(r)
+  const t = await trouves(), choix = ia.lireChoix(r)
+  const m = maison.lire(r)
+  const equipe = etat ? agents.lireEquipe(r, etat) : []
   return {
-    racine: racine(), etat,
-    equipe: etat ? agents.lireEquipe(racine(), etat) : [],
+    version: app.getVersion(), racine: r, etat, equipe: equipe.map(c => ({
+      ...c, id: idDe(c.zone, c.fichier),
+      allure: m.allures[idDe(c.zone, c.fichier)] || maison.allureParDefaut(idDe(c.zone, c.fichier)),
+      travaille: enCours.has(idDe(c.zone, c.fichier)),
+    })),
+    maison: m, jour: couts.duJour(taches.lireCarnet(r)),
+    nonLues: etat ? maison.lireCourrier(r).filter(l => !l.lue).map(l => ({ id: l.id, qui: idDe(l.zone, l.fichier) })) : [],
     passerelles: Object.keys(await passerelles()), // les noms seulement : la page ne voit aucun chemin
-    iaNouvelles: Object.keys(t).filter(c => !choix.vues.includes(c)), // trouvées, jamais présentées
+    iaNouvelles: Object.keys(t).filter(c => !choix.vues.includes(c)),
   }
-})
+}
+const idDe = (zone, fichier) => zone + '|' + fichier
+ipcMain.handle('openspace:etat', toutLire)
 
 // L'écran « Mes IA » : l'utilisateur décide. Rien ne s'active sans lui.
 ipcMain.handle('openspace:ia', async () => {
@@ -246,98 +213,218 @@ ipcMain.handle('openspace:creer', (_e, reponses) => {
 ipcMain.handle('openspace:ouvrirDossier', () => shell.openPath(racine()))
 
 // ---------------------------------------------------------------------------
+//  La maison : pièces, décor, allures, souvenirs, réglages (voir maison.js)
+// ---------------------------------------------------------------------------
+
+/** Une action qui écrit : elle rend toujours un résultat, jamais une erreur brute. */
+const sur = (canal, action) => ipcMain.handle(canal, async (_e, ...args) => {
+  try {
+    return await action(...args)
+  } catch (erreur) {
+    return { ok: false, raison: 'erreur', detail: String(erreur && erreur.message || erreur).slice(0, 200) }
+  }
+})
+
+sur('openspace:ajouterPiece', (nom, description) => arbo.ajouterPiece(racine(), textes(nom), textes(description)))
+sur('openspace:fermerPiece', zone => {
+  if (equipeActuelle().some(c => c.zone === textes(zone))) return { ok: false, raison: 'habitee' }
+  return arbo.fermerPiece(racine(), textes(zone))
+})
+sur('openspace:profil', p => arbo.modifierProfil(racine(), p))
+sur('openspace:regler', r => ({ ok: true, maison: maison.regler(racine(), r) }))
+sur('openspace:decorer', (zone, a) => ({ ok: true, maison: maison.decorer(racine(), textes(zone), textes(a)) }))
+sur('openspace:habiller', (zone, fichier, allure) => ({ ok: true, maison: maison.habiller(racine(), idDe(textes(zone), textes(fichier)), allure) }))
+sur('openspace:decouvrir', cle => ({ ok: true, nouveau: maison.decouvrir(racine(), textes(cle)) }))
+sur('openspace:courrier', () => maison.lireCourrier(racine()).map(l => ({ ...l, reponse: String(l.reponse || '').slice(0, 220) })))
+sur('openspace:lettre', id => {
+  const l = maison.lireLettre(racine(), textes(id))
+  if (l) maison.marquerLue(racine(), l.id)
+  return l
+})
+sur('openspace:choisirDocument', async zone => {
+  const piece = pieceDe(zone)
+  if (!piece) return { ok: false, raison: 'zone' }
+  const r = await dialog.showOpenDialog(fenetre, { title: 'Joindre un document', buttonLabel: 'Joindre', properties: ['openFile'] })
+  if (r.canceled || !r.filePaths[0]) return { ok: false, raison: 'annule' }
+  return maison.recevoirDocument(arbo.dansRacine(racine(), piece.dossier), r.filePaths[0])
+})
+sur('openspace:ouvrirFichier', async (zone, relatif) => {
+  const piece = pieceDe(zone)
+  if (!piece) return { ok: false }
+  const base = arbo.dansRacine(racine(), piece.dossier)
+  const cible = arbo.dansRacine(base, textes(relatif))
+  if (!fs.existsSync(cible)) return { ok: false, raison: 'absent' }
+  // rien d'exécutable ne s'ouvre d'un clic : on montre seulement où il est
+  if (maison.peutSouvrir(cible)) await shell.openPath(cible)
+  else shell.showItemInFolder(cible)
+  return { ok: true }
+})
+
+// Un lien cité dans une réponse : seulement s'il est VRAIMENT dans la lettre, et
+// après avoir montré le site. (La page ne peut pas ouvrir une adresse de son choix.)
+sur('openspace:ouvrirLien', async (id, url) => {
+  const l = maison.lireLettre(racine(), textes(id))
+  if (!l || !/^https:\/\/[^\s]+$/.test(textes(url)) || !String(l.reponse).includes(url)) return { ok: false }
+  const r = await dialog.showMessageBox(fenetre, {
+    type: 'question', buttons: ['Ouvrir', 'Annuler'], defaultId: 0, cancelId: 1, title: 'OpenSpace',
+    message: `Ouvrir ${new URL(url).hostname} dans ton navigateur ?`, detail: 'Cette adresse a été citée par une IA : vérifie qu\'elle te paraît sérieuse.',
+  })
+  if (r.response === 0) await shell.openExternal(url)
+  return { ok: r.response === 0 }
+})
+
+// ---------------------------------------------------------------------------
 //  Confier une tâche à un collègue (voir taches.js). Tout est relu sur le
 //  disque : la page ne fournit que la zone, le nom de fichier et la demande.
 // ---------------------------------------------------------------------------
 
 const textes = v => typeof v === 'string' ? v : ''
 
-ipcMain.handle('openspace:collegue', async (_e, zone, fichier) => {
-  const etat = arbo.lireEtat(racine())
-  const c = agents.lireEquipe(racine(), etat).find(x => x.zone === textes(zone) && x.fichier === textes(fichier))
-  if (!c) return null
-  const modele = c.modele === 'sonnet' ? 'sonnet' : 'haiku'
-  return {
-    zone: c.zone, fichier: c.fichier, nom: c.nom, mission: c.mission, modele, ecrit: c.ecrit, ia: c.ia,
-    // un collègue passerelle ne travaille que si son IA est sur le PC ET activée
-    actif: c.ia === 'claude' || Boolean((await passerelles())[c.ia]),
-    plafond: taches.PLAFOND[modele], cumul: taches.cumul(taches.lireCarnet(racine()), c.zone, c.fichier),
-  }
-})
+// Plusieurs Lumignons peuvent travailler en même temps, mais un seul par pièce :
+// ainsi, un fichier créé est toujours attribué au bon.
+const MAX_EN_MEME_TEMPS = 3
+const enCours = new Map() // id → { zone, arreter }
+const pieceDe = zone => (arbo.lireEtat(racine())?.pieces || []).find(p => p.cle === textes(zone))
 
-let tacheEnCours = false
-ipcMain.handle('openspace:confierTache', async (_e, demande) => {
-  if (tacheEnCours) return { ok: false, raison: 'occupe' } // une tâche à la fois
-  const d = demande && typeof demande === 'object' ? demande : {}
+function place(id, zone) {
+  if (enCours.has(id)) return 'occupe'
+  if (enCours.size >= MAX_EN_MEME_TEMPS) return 'complet'
+  if ([...enCours.values()].some(t => t.zone === zone)) return 'piece'
+  return ''
+}
+
+/** La réserve du jour est-elle vide ? (0 = pas de limite) */
+function reserveVide() {
+  const { reserve } = maison.lire(racine()).reglages
+  return reserve > 0 && J.buches(couts.duJour(taches.lireCarnet(racine())).jetons) >= reserve
+}
+
+/** Lance une tâche en prévenant la page de chaque geste. */
+async function executer(plan, demande) {
+  const id = idDe(plan.zone, plan.fichier)
+  let quota = null
+  const brut = await taches.lancer(cheminClaude, plan, demande, {
+    surDepart: arreter => { const t = enCours.get(id); if (t) { t.arreter = arreter; if (t.annule) arreter() } },
+    surEvenement: e => {
+      quota = taches.quota(e) || quota
+      const d = taches.direct(e)
+      if (d) versPage('openspace:direct', { id, modele: plan.modele, ...d })
+    },
+  })
+  if (quota) maison.changer(racine(), m => { m.quota = { ...quota, vu: new Date().toISOString() } })
+  return taches.lireResultat(brut, { passerelle: Boolean(plan.passerelle) })
+}
+
+function prevenir(titre, corps) {
+  if (!fenetre || fenetre.isDestroyed() || fenetre.isFocused() || process.env.OPENSPACE_ESSAI || !Notification.isSupported()) return
+  const n = new Notification({ title: titre, body: corps, silent: true })
+  n.on('click', () => { if (fenetre) { fenetre.show(); fenetre.focus() } })
+  n.show()
+}
+
+sur('openspace:poster', async brut => {
+  const d = brut && typeof brut === 'object' ? brut : {}
+  const zone = textes(d.zone), fichier = textes(d.fichier), id = idDe(zone, fichier)
   const etat = arbo.lireEtat(racine())
+  const precedente = d.suiteDe ? maison.lireLettre(racine(), textes(d.suiteDe)) : null
+  if (d.suiteDe && (!precedente || precedente.zone !== zone || precedente.fichier !== fichier)) return { ok: false, raison: 'suite' }
   const prep = taches.preparer(racine(), etat, agents.lireEquipe(racine(), etat),
-    { zone: textes(d.zone), fichier: textes(d.fichier), demande: textes(d.demande) }, await passerelles())
+    { zone, fichier, demande: textes(d.demande), suite: Boolean(precedente) }, await passerelles())
   if (!prep.ok) return prep
-  await etatClaude()
-  if (!cheminClaude) return { ok: false, raison: 'absent' }
-  tacheEnCours = true
+  const refus = place(id, zone)
+  if (refus) return { ok: false, raison: refus }
+  if (reserveVide() && d.quandMeme !== true) return { ok: false, raison: 'reserve' }
+
+  // le document joint : un nom rendu par « choisirDocument », revérifié ici
+  let document = ''
+  if (typeof d.document === 'string' && d.document) {
+    const base = arbo.dansRacine(racine(), pieceDe(zone).dossier)
+    const f = arbo.dansRacine(path.join(base, maison.RECUS), path.basename(d.document))
+    if (!fs.existsSync(f)) return { ok: false, raison: 'document' }
+    document = maison.RECUS + '/' + path.basename(f)
+  }
+
+  enCours.set(id, { zone, arreter: null, annule: false })
   try {
+    await etatClaude()
+    if (!cheminClaude) return { ok: false, raison: 'absent' }
     if (prep.plan.passerelle) { // une ancienne fiche appelait l'IA par son chemin : on la met à jour (ancienne version gardée)
       const t = fiches.trouver(racine(), etat, prep.plan.zone, prep.plan.fichier)
       const nouveau = t.ok && fiches.migrerPasserelle(t.texte)
       if (nouveau) fiches.remplacer(racine(), t, nouveau)
     }
+    const demande = taches.avecSuite(precedente, prep.demande) + (document ? `\n\nDocument à lire pour cette demande : « ${document} »` : '')
     const avant = taches.photo(prep.plan.dossier)
-    const r = taches.lireResultat(await taches.lancer(cheminClaude, prep.plan, prep.demande))
+    const r = await executer(prep.plan, demande)
     const fichiers = taches.changements(avant, taches.photo(prep.plan.dossier)).slice(0, 30)
-    const id = taches.noterDansCarnet(racine(), prep.plan, prep.demande, r)
+    const idTache = taches.noterDansCarnet(racine(), prep.plan, prep.demande, r)
+    const lettre = {
+      id: idTache, date: new Date().toISOString(), zone, fichier, nom: prep.plan.nom, modele: prep.plan.modele, ia: prep.plan.ia,
+      demande: prep.demande, document, suiteDe: precedente ? precedente.id : '', reponse: r.texte, ok: r.ok, raison: r.raison,
+      fichiers, jetons: r.jetons, lu: r.lu, ecrit: r.ecrit, coutUSD: r.coutUSD, duree: r.duree, plafond: prep.plan.plafond,
+      refus: r.refus, autre: r.autre, avis: '', lue: false,
+    }
+    maison.garderLettre(racine(), lettre)
+    if (r.raison !== 'arret') prevenir(r.ok ? `${prep.plan.nom} t'a répondu` : `${prep.plan.nom} n'a pas pu finir`, prep.demande.slice(0, 90))
     const carnet = taches.lireCarnet(racine())
     return {
-      ...r, id, fichiers, plan: { nom: prep.plan.nom, modele: prep.plan.modele, plafond: prep.plan.plafond, ia: prep.plan.ia },
-      habitude: couts.habitude(carnet, prep.plan.zone, prep.plan.fichier, id, r.jetons),
-      conseils: couts.conseils(carnet, equipeActuelle()),
+      ok: true, lettre, jour: couts.duJour(carnet), quota: maison.lire(racine()).quota,
+      habitude: couts.habitude(carnet, zone, fichier, idTache, r.jetons), conseils: couts.conseils(carnet, equipeActuelle()),
     }
-  } catch (e) {
-    return { ok: false, raison: 'erreur', detail: String(e && e.message || e).slice(0, 200) }
   } finally {
-    tacheEnCours = false
+    enCours.delete(id)
   }
 })
 
-// Le labo : la même demande à Haiku puis à Sonnet, sans rien écrire, pour comparer.
-ipcMain.handle('openspace:labo', async (_e, demande) => {
-  if (tacheEnCours) return { ok: false, raison: 'occupe' }
-  const d = demande && typeof demande === 'object' ? demande : {}
+sur('openspace:arreter', (zone, fichier) => {
+  const t = enCours.get(idDe(textes(zone), textes(fichier)))
+  if (!t) return { ok: false }
+  t.annule = true
+  if (t.arreter) t.arreter()
+  return { ok: true }
+})
+
+// La balance : la même demande à la petite flamme (Haiku) puis à la grande
+// (Sonnet), sans rien écrire, pour comparer.
+sur('openspace:comparer', async brut => {
+  const d = brut && typeof brut === 'object' ? brut : {}
   const etat = arbo.lireEtat(racine())
-  const prep = taches.preparer(racine(), etat, agents.lireEquipe(racine(), etat),
-    { zone: textes(d.zone), fichier: textes(d.fichier), demande: textes(d.demande) })
+  const zone = textes(d.zone), fichier = textes(d.fichier), id = idDe(zone, fichier)
+  const prep = taches.preparer(racine(), etat, agents.lireEquipe(racine(), etat), { zone, fichier, demande: textes(d.demande) })
   if (!prep.ok) return prep
-  await etatClaude()
-  if (!cheminClaude) return { ok: false, raison: 'absent' }
-  tacheEnCours = true
+  const refus = place(id, zone)
+  if (refus) return { ok: false, raison: refus }
+  if (reserveVide() && d.quandMeme !== true) return { ok: false, raison: 'reserve' }
+  enCours.set(id, { zone, arreter: null, annule: false })
   try {
+    await etatClaude()
+    if (!cheminClaude) return { ok: false, raison: 'absent' }
     const res = {}
     for (const modele of ['haiku', 'sonnet']) {
+      if (enCours.get(id).annule) return { ok: false, raison: 'arret' }
       const plan = { ...prep.plan, modele, modeleForce: modele, plafond: taches.PLAFOND[modele], ecrit: false, labo: true }
-      const r = taches.lireResultat(await taches.lancer(cheminClaude, plan, prep.demande))
+      const r = await executer(plan, prep.demande)
       taches.noterDansCarnet(racine(), plan, prep.demande, r)
       res[modele] = r
     }
-    return { ok: true, ...res, comparaison: couts.comparer(res.haiku, res.sonnet), actuel: prep.plan.modele }
-  } catch (e) {
-    return { ok: false, raison: 'erreur', detail: String(e && e.message || e).slice(0, 200) }
+    return { ok: true, ...res, comparaison: couts.comparer(res.haiku, res.sonnet), actuel: prep.plan.modele, jour: couts.duJour(taches.lireCarnet(racine())) }
   } finally {
-    tacheEnCours = false
+    enCours.delete(id)
   }
 })
 
-// « Mes dépenses » : le compteur du jour, chaque collègue, et les conseils de Clawd.
+// « Mes dépenses » : le compteur du jour, chaque collègue, et les conseils de Mèche.
 ipcMain.handle('openspace:depenses', () => {
   const carnet = taches.lireCarnet(racine())
   const equipe = equipeActuelle()
   return {
-    jour: couts.duJour(carnet),
+    jour: couts.duJour(carnet), quota: maison.lire(racine()).quota,
     equipe: equipe.map(c => ({ zone: c.zone, fichier: c.fichier, nom: c.nom, modele: c.modele === 'sonnet' ? 'sonnet' : 'haiku', ia: c.ia, cumul: taches.cumul(carnet, c.zone, c.fichier) })),
     conseils: couts.conseils(carnet, equipe),
   }
 })
 
-// « L'image qui enseigne » : ce que Clawd remarque dans l'équipe (sans IA).
+// « L'image qui enseigne » : ce que Mèche remarque dans l'équipe (sans IA).
 ipcMain.handle('openspace:diagnostic', () => {
   const etat = arbo.lireEtat(racine())
   const pieces = (etat && etat.pieces) || []
@@ -354,7 +441,12 @@ ipcMain.handle('openspace:diagnostic', () => {
   return diagnostic.observer({ pieces, equipe, carnet: taches.lireCarnet(racine()), embauches })
 })
 
-ipcMain.handle('openspace:avisTache', (_e, id, avis) => taches.donnerAvis(racine(), textes(id), textes(avis)))
+sur('openspace:avis', (id, avis) => {
+  const ok = taches.donnerAvis(racine(), textes(id), textes(avis))
+  const l = ok && maison.lireLettre(racine(), textes(id))
+  if (l) maison.garderLettre(racine(), { ...l, avis: textes(avis), lue: true })
+  return { ok }
+})
 
 // ---------------------------------------------------------------------------
 //  La fiche d'un collègue : voir, corriger après un 👎, modifier, renvoyer
@@ -413,5 +505,12 @@ ipcMain.handle('openspace:ouvrirChantier', (_e, zone) => {
   if (piece) shell.openPath(arbo.dansRacine(racine(), piece.dossier))
 })
 
-app.whenReady().then(ouvrirFenetre)
-app.on('window-all-closed', () => app.quit())
+// Une seule maison ouverte à la fois : deux fenêtres écriraient dans les mêmes fichiers.
+if (!app.requestSingleInstanceLock()) app.quit()
+else {
+  app.on('second-instance', () => { if (fenetre) { if (fenetre.isMinimized()) fenetre.restore(); fenetre.focus() } })
+  app.whenReady().then(ouvrirFenetre)
+  app.on('window-all-closed', () => app.quit())
+  // rien ne continue à brûler des tokens après la fermeture
+  app.on('will-quit', () => { for (const t of enCours.values()) if (t.arreter) t.arreter() })
+}

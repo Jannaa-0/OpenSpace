@@ -1,6 +1,6 @@
 // OpenSpace — les comparaisons de coût qui marquent.
 // Fonctions pures sur le carnet des tâches (aucune IA, aucun disque) :
-// le compteur du jour, « comparé à d'habitude », et les conseils de Clawd.
+// le compteur du jour, « comparé à d'habitude », et les conseils de Mèche.
 //
 // Les chiffres des conseils viennent du carnet de l'utilisateur, ou de
 // mesures réelles faites le 2026-12-16 (claude 2.1.326, même agent, même
@@ -42,7 +42,7 @@ function comparer(haiku, sonnet) {
 }
 
 /**
- * Les conseils de Clawd, du plus utile au moins utile. Sans IA.
+ * Les conseils de Mèche, du plus utile au moins utile. Sans IA.
  * equipe = agents.lireEquipe (pour le nom et le cerveau ACTUEL de chacun).
  */
 function conseils(carnet, equipe, maintenant = new Date()) {
@@ -58,7 +58,7 @@ function conseils(carnet, equipe, maintenant = new Date()) {
     if (non >= 2) {
       liste.push({
         cle: 'fiche', zone: c.zone, fichier: c.fichier,
-        texte: `${c.nom} a eu ${non} 👎 sur ses ${dernieres.length} dernières tâches. Ce n'est pas lui, c'est sa fiche : corrigeons-la.`,
+        texte: `${non} réponses à revoir sur les ${dernieres.length} dernières de ${c.nom}. Ce n'est pas sa faute, c'est sa fiche : corrigeons-la.`,
       })
     }
   }
@@ -72,7 +72,7 @@ function conseils(carnet, equipe, maintenant = new Date()) {
         const entree = Math.min(...paquet.map(t => t.lu || t.jetons || 0))
         liste.push({
           cle: 'regrouper', zone: c.zone, fichier: c.fichier, entree,
-          texte: `Tu as donné ${paquet.length} petites tâches à ${c.nom} en moins d'une demi-heure. Chacune lui fait lire environ ${Math.round(entree).toLocaleString('fr-FR')} tokens rien que pour démarrer : regroupe-les en une seule demande.`,
+          texte: `Tu as posté ${paquet.length} petites lettres à ${c.nom} en moins d'une demi-heure. Chacune lui fait lire environ ${Math.round(entree).toLocaleString('fr-FR')} tokens rien que pour démarrer : regroupe-les en une seule.`,
         })
         break
       }
@@ -87,7 +87,7 @@ function conseils(carnet, equipe, maintenant = new Date()) {
     if (siennes.length >= 3 && oui >= 2 && !siennes.some(t => t.avis === 'pasbien')) {
       liste.push({
         cle: 'haiku', zone: c.zone, fichier: c.fichier,
-        texte: `${c.nom} travaille sur Sonnet et tout se passe bien. Essaie le labo avec Haiku : sur une même question, j'ai mesuré Haiku 10 à 24 fois moins cher.`,
+        texte: `${c.nom} brûle une grande flamme (Sonnet) et tout se passe bien. Essaie la balance, depuis sa fiche : sur une même question, la petite flamme (Haiku) a coûté 10 à 24 fois moins.`,
       })
     }
   }
@@ -99,7 +99,7 @@ function conseils(carnet, equipe, maintenant = new Date()) {
   if (recentes.length >= 4 && espacees >= 3) {
     liste.push({
       cle: 'enchainer',
-      texte: 'Tes tâches sont souvent espacées de plus d\'une heure. Juste après une tâche, Claude relit une partie de ses consignes au lieu de tout recréer : enchaînées, elles coûtent 35 à 60 % de moins.',
+      texte: 'Tes lettres sont souvent espacées de plus d\'une heure. Juste après une réponse, Claude garde encore une partie de ses consignes en mémoire : postées à la suite, elles coûtent 35 à 60 % de moins.',
     })
   }
   return liste

@@ -18,11 +18,12 @@ const { spawn } = require('node:child_process')
 const { dansRacine } = require('./arborescence')
 const E = require('./embauche-donnees')
 const A = require('./agents')
+const { ecrirePrudemment, lireJson } = require('./maison')
 
 // Plafond par tâche, en dollars au prix API (≈ ce qu'un utilisateur API paierait)
 const PLAFOND = { haiku: 0.10, sonnet: 0.50 }
 const MAX_DEMANDE = 2000
-const MAX_REPONSE = 8000
+const MAX_REPONSE = 60_000 // la lettre est gardée en entier
 const DELAI_MAX = 10 * 60 * 1000 // 10 minutes, puis on arrête
 const FICHIER_CARNET = '.openspace-carnet.json'
 const MAX_CARNET = 500
@@ -32,11 +33,12 @@ const MAX_CARNET = 500
 // ---------------------------------------------------------------------------
 
 /** Une demande utilisable ? Mêmes règles que l'embauche : le flou est refusé, sans IA. */
-function verifierDemande(demande) {
+function verifierDemande(demande, suite = false) {
   const t = String(demande || '').trim()
   if (!t) return { ok: false, raison: 'vide' }
   if (t.length > MAX_DEMANDE) return { ok: false, raison: 'longue' }
-  if (E.estFloue(t)) return { ok: false, raison: 'floue' }
+  // une suite s'appuie sur la lettre d'avant : « plus court » y est très clair
+  if (!suite && E.estFloue(t)) return { ok: false, raison: 'floue' }
   return { ok: true, texte: t }
 }
 
@@ -44,7 +46,7 @@ function verifierDemande(demande) {
  * Le plan d'une tâche : quel collègue, dans quel dossier, avec quel plafond.
  * `equipe` vient de agents.lireEquipe (relue sur le disque, jamais de la page).
  */
-function preparer(racine, etat, equipe, { zone, fichier, demande } = {}, passerelles = {}) {
+function preparer(racine, etat, equipe, { zone, fichier, demande, suite = false } = {}, passerelles = {}) {
   const c = (equipe || []).find(x => x.zone === zone && x.fichier === fichier)
   if (!c) return { ok: false, raison: 'collegue' }
   const ia = c.ia || 'claude'
@@ -52,7 +54,7 @@ function preparer(racine, etat, equipe, { zone, fichier, demande } = {}, passere
   if (ia !== 'claude' && !passerelles[ia]) return { ok: false, raison: 'passerelle' }
   const piece = (etat && etat.pieces || []).find(p => p.cle === zone)
   if (!piece) return { ok: false, raison: 'collegue' }
-  const d = verifierDemande(demande)
+  const d = verifierDemande(demande, suite)
   if (!d.ok) return d
   const modele = ia === 'claude' && c.modele === 'sonnet' ? 'sonnet' : 'haiku'
   return {
@@ -72,8 +74,8 @@ function argsDe(plan) {
   const p = plan.passerelle
   return [
     '-p', '--agent', plan.fichier,
-    // une passerelle : le flux complet, pour lire ce que l'autre IA a consommé
-    ...(p ? ['--output-format', 'stream-json', '--verbose'] : ['--output-format', 'json']),
+    // le flux complet : on suit le travail en direct (et ce que consomme une autre IA)
+    '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
     '--max-budget-usd', String(plan.plafond),
     '--strict-mcp-config',          // sans les serveurs MCP de l'utilisateur (des dizaines de milliers de tokens)
     '--no-session-persistence',
@@ -115,8 +117,19 @@ function changements(avant, apres) {
   return [...apres].filter(([f, t]) => !avant.has(f) || avant.get(f) !== t).map(([f]) => f).sort()
 }
 
-/** Lance la tâche. La demande passe par l'entrée standard, jamais par la ligne de commande. */
-function lancer(cheminClaude, plan, demande, { lancerProcessus = spawn, delai = DELAI_MAX } = {}) {
+/** Arrête un programme ET ceux qu'il a lancés (sous Windows, kill() n'arrête que le premier). */
+function tuer(enfant, { systeme = process.platform, lancerProcessus = spawn } = {}) {
+  if (systeme === 'win32' && enfant.pid) {
+    lancerProcessus('taskkill', ['/PID', String(enfant.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => enfant.kill())
+  } else enfant.kill()
+}
+
+/**
+ * Lance la tâche. La demande passe par l'entrée standard, jamais par la ligne de commande.
+ * surEvenement(e) reçoit chaque ligne du flux, dès qu'elle arrive.
+ * surDepart(arreter) donne de quoi interrompre le travail.
+ */
+function lancer(cheminClaude, plan, demande, { lancerProcessus = spawn, delai = DELAI_MAX, surEvenement, surDepart } = {}) {
   return new Promise(resolve => {
     const debut = Date.now()
     const env = { ...process.env }
@@ -125,15 +138,91 @@ function lancer(cheminClaude, plan, demande, { lancerProcessus = spawn, delai = 
       env[cle] = plan.passerelle.dossier + path.delimiter + (env[cle] || '')
     }
     const enfant = lancerProcessus(cheminClaude, argsDe(plan), { windowsHide: true, cwd: plan.dossier, env })
-    let sortie = '', erreurs = '', fini = false
-    const terminer = r => { if (!fini) { fini = true; clearTimeout(minuterie); resolve({ ...r, duree: Date.now() - debut }) } }
-    const minuterie = setTimeout(() => { enfant.kill(); terminer({ code: -1, sortie, erreurs, arretee: true }) }, delai)
-    enfant.stdout.on('data', d => { sortie += d })
+    let erreurs = '', reste = '', fini = false
+    const lignes = [] // sans les miettes de texte (stream_event) : elles ne servent qu'au direct
+    const recevoir = l => {
+      if (!l.trim()) return
+      let e = null
+      try { e = JSON.parse(l) } catch { /* pas du JSON : gardé tel quel, pour comprendre une panne */ }
+      if (!e || e.type !== 'stream_event') lignes.push(l)
+      if (e && surEvenement && !fini) { try { surEvenement(e) } catch { /* l'affichage ne casse jamais la tâche */ } }
+    }
+    const terminer = r => {
+      if (fini) return
+      if (reste) recevoir(reste)
+      fini = true
+      clearTimeout(minuterie)
+      resolve({ ...r, sortie: lignes.join('\n'), erreurs, duree: Date.now() - debut })
+    }
+    const arreter = raison => { if (!fini) { terminer({ code: -1, ...raison }); tuer(enfant) } }
+    const minuterie = setTimeout(() => arreter({ arretee: true }), delai)
+    // par caractères entiers : un « é » peut arriver coupé en deux morceaux
+    if (enfant.stdout.setEncoding) enfant.stdout.setEncoding('utf8')
+    enfant.stdout.on('data', d => {
+      const morceaux = (reste + d).split('\n')
+      reste = morceaux.pop()
+      morceaux.forEach(recevoir)
+    })
     enfant.stderr.on('data', d => { erreurs += d })
-    enfant.on('error', () => terminer({ code: -1, sortie, erreurs, absent: true }))
-    enfant.on('close', code => terminer({ code, sortie, erreurs }))
+    if (enfant.stdin.on) enfant.stdin.on('error', () => { /* le programme s'est arrêté avant de tout lire */ })
+    enfant.on('error', () => terminer({ code: -1, absent: true }))
+    enfant.on('close', code => terminer({ code }))
     enfant.stdin.end(demande)
+    if (surDepart) surDepart(() => arreter({ interrompue: true }))
   })
+}
+
+// Ce que fait le Lumignon, dit simplement. Le nom du fichier, jamais le chemin.
+const nomDe = f => String(f || '').split(/[\\/]/).pop().slice(0, 60)
+const GESTES = {
+  Read: i => `lit ${nomDe(i.file_path) || 'un fichier'}`,
+  Write: i => `écrit ${nomDe(i.file_path) || 'un fichier'}`,
+  Edit: i => `corrige ${nomDe(i.file_path) || 'un fichier'}`,
+  Glob: () => 'fouille dans ses tiroirs',
+  Grep: () => 'cherche dans ses papiers',
+  WebSearch: i => i.query ? `cherche « ${String(i.query).slice(0, 50)} »` : 'cherche sur internet',
+  WebFetch: () => 'lit une page web',
+  PowerShell: () => 'passe chez un voisin',
+  Bash: () => 'passe chez un voisin',
+}
+
+/** Un événement du flux → ce que la page montre en direct, ou null. */
+function direct(e) {
+  if (!e || typeof e !== 'object') return null
+  if (e.type === 'assistant' && e.message && Array.isArray(e.message.content)) {
+    const o = e.message.content.find(b => b && b.type === 'tool_use')
+    return o ? { type: 'geste', texte: (GESTES[o.name] || (() => 'travaille'))(o.input || {}) } : null
+  }
+  if (e.type === 'stream_event' && e.event) {
+    const v = e.event
+    if (v.type === 'content_block_start' && v.content_block && v.content_block.type === 'thinking') return { type: 'geste', texte: 'réfléchit' }
+    if (v.type === 'content_block_start' && v.content_block && v.content_block.type === 'text') return { type: 'debut' }
+    if (v.type === 'content_block_delta' && v.delta && v.delta.type === 'text_delta') return { type: 'texte', texte: String(v.delta.text || '') }
+  }
+  return null
+}
+
+/** L'usage du forfait Claude, si Claude Code l'annonce (vu le 2026-12-29, claude 2.1.326). */
+function quota(e) {
+  const f = e && e.type === 'rate_limit_event' && e.rate_limit_info && e.rate_limit_info.unifiedWindows
+  if (!f || !f.five_hour || typeof f.five_hour.utilization !== 'number') return null
+  return {
+    session: f.five_hour.utilization,
+    semaine: f.seven_day && typeof f.seven_day.utilization === 'number' ? f.seven_day.utilization : null,
+    retour: Number(f.five_hour.resetsAt) || 0,
+  }
+}
+
+/** Répondre à un Lumignon : il ne se souvient de rien, on lui redonne l'échange d'avant. */
+function avecSuite(precedente, demande) {
+  if (!precedente) return demande
+  return [
+    'Voici notre échange précédent, pour que tu t\'en souviennes.',
+    '--- Ma demande ---', String(precedente.demande || '').slice(0, MAX_DEMANDE),
+    '--- Ta réponse ---', String(precedente.reponse || '').slice(0, 8000),
+    '--- Fin de l\'échange ---', '',
+    'Ma nouvelle demande, à partir de ta réponse :', demande,
+  ].join('\n')
 }
 
 // ---------------------------------------------------------------------------
@@ -171,19 +260,41 @@ function usageAutreIA(evenements) {
   return appels ? { jetons, appels } : null
 }
 
+/** Les tokens déjà brûlés par une tâche sans bilan final (arrêtée, coupée). Un minimum, pas un total exact. */
+function consommeEnRoute(sortie) {
+  const parMessage = new Map() // un même message revient plusieurs fois : on garde son dernier état
+  for (const l of String(sortie || '').split('\n')) {
+    let e
+    try { e = JSON.parse(l) } catch { continue }
+    if (e && e.type === 'assistant' && e.message && e.message.usage) parMessage.set(e.message.id, e.message.usage)
+  }
+  let lu = 0, ecrit = 0, relu = 0
+  for (const u of parMessage.values()) {
+    relu += u.cache_read_input_tokens || 0
+    lu += (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0)
+    ecrit += u.output_tokens || 0
+  }
+  return { jetons: lu + ecrit, lu, ecrit, relu }
+}
+
 /** Ce qu'on retient de la réponse de Claude (JSON, ou flux JSON pour une passerelle). */
-function lireResultat(brut) {
+function lireResultat(brut, { passerelle = true } = {}) {
   let j = null, autre = null
-  try { j = JSON.parse(brut.sortie) } catch {
+  try { j = JSON.parse(brut.sortie) } catch { /* plusieurs lignes : un flux */ }
+  if (!j || (j.type && j.type !== 'result')) { // un travail arrêté très tôt peut n'avoir laissé qu'une ligne
+    j = null
     // le flux : une ligne JSON par événement ; le dernier « result » fait le bilan
     const ev = String(brut.sortie || '').split(/\r?\n/).map(l => { try { return JSON.parse(l) } catch { return null } }).filter(Boolean)
     j = [...ev].reverse().find(e => e.type === 'result') || null
-    autre = usageAutreIA(ev)
+    // un fichier lu peut contenir « total_tokens » : on ne compte une autre IA que s'il y en a une
+    autre = passerelle ? usageAutreIA(ev) : null
   }
   if (!j) {
+    // arrêté en route : pas de bilan. On additionne ce que chaque message a déjà consommé.
+    const c = consommeEnRoute(brut.sortie)
     return {
-      ok: false, raison: brut.absent ? 'absent' : brut.arretee ? 'delai' : 'illisible',
-      texte: '', jetons: 0, lu: 0, ecrit: 0, relu: 0, coutUSD: 0, duree: brut.duree || 0, tours: 0, refus: [], autre: null,
+      ok: false, raison: brut.absent ? 'absent' : brut.interrompue ? 'arret' : brut.arretee ? 'delai' : 'illisible',
+      texte: '', ...c, coutUSD: 0, duree: brut.duree || 0, tours: 0, refus: [], autre: null,
     }
   }
   const u = j.usage || {}
@@ -213,17 +324,14 @@ function lireResultat(brut) {
 // ---------------------------------------------------------------------------
 
 function lireCarnet(racine) {
-  try {
-    const c = JSON.parse(fs.readFileSync(dansRacine(racine, FICHIER_CARNET), 'utf8'))
-    return { taches: Array.isArray(c.taches) ? c.taches : [] }
-  } catch {
-    return { taches: [] }
-  }
+  // abîmé ? on reprend la version d'avant, au lieu de repartir d'un carnet vide
+  const c = lireJson(dansRacine(racine, FICHIER_CARNET), x => x && Array.isArray(x.taches))
+  return { taches: c ? c.taches : [] }
 }
 
 function ecrireCarnet(racine, carnet) {
   const net = { taches: carnet.taches.slice(-MAX_CARNET) }
-  fs.writeFileSync(dansRacine(racine, FICHIER_CARNET), JSON.stringify(net, null, 2), 'utf8')
+  ecrirePrudemment(dansRacine(racine, FICHIER_CARNET), JSON.stringify(net, null, 2))
 }
 
 /** Ajoute une tâche terminée ; rend son identifiant. */
@@ -267,5 +375,5 @@ function cumul(carnet, zone, fichier) {
 
 module.exports = {
   PLAFOND, FICHIER_CARNET, usageAutreIA, verifierDemande, preparer, argsDe, photo, changements,
-  lancer, lireResultat, lireCarnet, noterDansCarnet, donnerAvis, cumul,
+  lancer, tuer, direct, quota, avecSuite, lireResultat, lireCarnet, noterDansCarnet, donnerAvis, cumul,
 }

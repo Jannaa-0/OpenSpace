@@ -1,12 +1,14 @@
 # OpenSpace
 
-**Ton bureau d'IA, en petit.** OpenSpace est une appli gratuite pour
-apprendre à travailler avec des IA :
-- tu y montes une petite **équipe de collègues** ;
-- tu leur confies des tâches ;
-- tu vois **ce que chaque tâche a coûté**.
+**Une petite maison où des IA travaillent pour toi.** OpenSpace est une appli
+gratuite, à mi-chemin entre le jeu et l'outil :
+- chaque **pièce** est un de tes chantiers (études, travail, projet perso…) ;
+- dedans vivent des **Lumignons**, de petites créatures de cire. Chacun est un
+  vrai agent Claude Code, avec une seule mission ;
+- tu leur écris des **lettres**, ils travaillent, ils te répondent ;
+- le **poêle** brûle ce que tu dépenses vraiment.
 
-Clawd, le petit personnage, te guide à chaque étape.
+Mèche garde la maison et t'aide si tu hésites.
 
 > OpenSpace utilise **Claude Code**, l'outil officiel d'Anthropic, déjà installé
 > sur ton ordinateur. OpenSpace est un projet indépendant : il n'est ni fait, ni
@@ -18,14 +20,16 @@ Clawd, le petit personnage, te guide à chaque étape.
 
 | | |
 |---|---|
-| 🧑‍💼 **Embaucher un collègue** | Clawd te pose quelques questions : ce que tu refais souvent, ce qu'il ne doit jamais faire, à quoi on reconnaît un travail bien fait. Ces réponses deviennent sa **fiche de poste**. |
-| 📋 **Lui confier une tâche** | Tu écris ta demande. Avant de lancer, Clawd t'annonce le **plafond de dépense**. Après, il te montre le résultat et le bilan. |
-| 💸 **Voir ce que ça coûte** | Les **tokens** utilisés, le temps passé, le prix, et un compteur du jour. Un token, c'est un petit morceau de texte (environ ¾ de mot) : c'est l'unité avec laquelle les IA comptent. |
-| 🔧 **Corriger sa fiche** | Un travail raté ? 👎, puis « qu'est-ce qui n'allait pas ? ». Clawd corrige la fiche, et tu peux relancer la même tâche pour comparer. |
-| 🧪 **Comparer deux cerveaux** | La même demande à **Haiku** (rapide, économe) et à **Sonnet** (plus réfléchi, plus cher), côte à côte. |
-| 🔎 **Voir ce qui cloche** | Clawd fait le tour de ton équipe. Il repère, par exemple, un collègue qui dort, deux collègues qui font le même travail, ou une zone vide. |
-| 🎥 **Regarder partout** | Glisse la scène pour la tourner, clic droit pour la déplacer, molette pour zoomer. Double-clic, ou « Recentrer », pour revenir. |
-| 🔀 **Travailler avec une autre IA** | Si Antigravity (Google) ou Codex (OpenAI) est installé, un collègue peut lui confier le travail. Rien ne s'active sans ton accord. |
+| 🏠 **Agrandir la maison** | Une pièce par chantier, douze au plus. Chaque pièce est un vrai dossier sur ton ordinateur, et tu choisis son décor. |
+| 🕯️ **Allumer un Lumignon** | Tu lui donnes une mission, ce qu'il ne doit jamais faire, et à quoi on voit que c'est réussi. Pas d'idée ? Il y en a de toutes prêtes. |
+| ✉️ **Écrire une lettre** | Trois sceaux t'aident à bien demander : **quoi**, **sur quoi**, **ce que tu attends**. Tu peux joindre un document. |
+| 👀 **Regarder travailler** | Tu vois ce qu'il lit et ce qu'il écrit, en direct. Tu peux l'arrêter, ou lui répondre « plus court ». |
+| 🔥 **Surveiller le feu** | Une bûche = 10 000 tokens, les petits morceaux de mots qu'une IA lit et écrit. Tu peux te fixer une réserve par jour. |
+| 🔧 **Corriger une fiche** | Réponse à revoir ? Dis ce qui n'allait pas : sa fiche est corrigée, et la version d'avant est gardée. |
+| ⚖️ **Peser deux flammes** | La même demande à la petite flamme (**Haiku**, économe) et à la grande (**Sonnet**, qui réfléchit mieux), côte à côte. |
+| 🎁 **Remplir l'étagère** | Douze souvenirs, un pour chaque bon réflexe avec une IA. Pas de score, pas de retard. |
+
+Dehors, le ciel suit l'heure et le paysage suit la saison.
 
 ## Ce qu'il te faut
 
@@ -33,8 +37,8 @@ Clawd, le petit personnage, te guide à chaque étape.
   (Ventura)** ou plus récent.
 - **Claude Code**, l'outil d'Anthropic, avec **un abonnement Claude Pro ou
   supérieur**. Le forfait gratuit de Claude ne comprend pas Claude Code.
-  - Pas encore installé ? L'appli te le propose dès le premier lancement.
-  - Tu peux aussi utiliser une **clé API**, mais alors chaque tâche t'est
+  - Pas encore installé ? L'appli te guide.
+  - Tu peux aussi utiliser une **clé API**, mais alors chaque lettre t'est
     facturée.
 - Une connexion à internet : ce sont Claude et les autres IA qui travaillent.
 
@@ -58,29 +62,28 @@ dépôt : le `.exe` pour Windows, le `.dmg` pour Mac.
 
 ## Le premier lancement
 
-1. **Un œuf éclot** : c'est Clawd. Il te pose quelques questions sur toi et sur
-   ce que tu veux faire. Tu peux répondre « plus tard ».
-2. **Clawd relie Claude Code** et vérifie trois choses :
-   - qu'il est installé ;
-   - que tu es connectée ou connecté ;
-   - que ton compte comprend Claude Code.
+1. **Il fait nuit.** Il te reste une allumette : reste appuyé pour la craquer.
+2. **Mèche te pose quelques questions** sur toi et sur ce que tu veux faire.
+   Les pièces de ta maison poussent pendant que tu réponds.
+3. **Tu allumes ton premier Lumignon**, et tu lui écris.
 
-   S'il manque quelque chose, un bouton s'en occupe :
-   - **« Installer pour moi »** ouvre une fenêtre qui lance l'installeur
-     officiel d'Anthropic ;
-   - **« Me connecter »** ouvre la connexion de Claude dans ton navigateur.
+S'il manque Claude Code, Mèche te le dit et un bouton s'en occupe :
+- **installer** : une fenêtre s'ouvre et lance l'installeur officiel
+  d'Anthropic ;
+- **se connecter** : la connexion de Claude s'ouvre dans ton navigateur.
 
-   Ton mot de passe ne passe jamais par OpenSpace.
-3. **Ton open space apparaît** : une zone par chantier (études, travail,
-   projet perso…). Clique sur une zone pour y embaucher ton premier collègue.
+Ton mot de passe ne passe jamais par OpenSpace.
+
+**Tu avais déjà une version d'avant ?** Tes pièces, ton équipe et ton carnet sont
+repris tels quels.
 
 ## Ce que ça coûte
 
 **L'appli est gratuite.** Ce qui coûte, c'est le travail des IA :
 
-- **avec un abonnement Claude**, chaque tâche **use ton quota**, sans
+- **avec un abonnement Claude**, chaque lettre **use ton quota**, sans
   supplément ;
-- **avec une clé API**, chaque tâche est **facturée** selon les tokens
+- **avec une clé API**, chaque lettre est **facturée** selon les tokens
   utilisés.
 
 L'appli affiche un **« prix API »** : c'est ce que la tâche coûterait avec une
@@ -90,20 +93,20 @@ Quelques repères, mesurés en vrai :
 
 | | Ordre de grandeur |
 |---|---|
-| Une petite tâche avec Haiku | 5 000 à 20 000 tokens, soit **0,0005 à 0,002 $** au prix API |
-| La même question avec Sonnet | **10 à 25 fois plus cher** que Haiku |
-| Juste pour qu'un collègue démarre | **plusieurs milliers de tokens** : il relit sa fiche et ses consignes. Regrouper tes demandes coûte donc moins cher. |
-| Un collègue qui passe par une autre IA | le travail de Claude, **plus** celui de l'autre IA, pris sur ton compte Google ou OpenAI |
+| Une lettre courte avec la petite flamme (Haiku) | 5 000 à 20 000 tokens (0,5 à 2 bûches), soit **0,0005 à 0,002 $** au prix API |
+| La même avec la grande flamme (Sonnet) | **10 à 25 fois plus cher** que Haiku |
+| Juste pour qu'un Lumignon démarre | **plusieurs milliers de tokens** : il relit sa fiche et ses consignes. Regrouper tes demandes coûte donc moins cher. |
+| Un Lumignon qui passe par une autre IA | le travail de Claude, **plus** celui de l'autre IA, pris sur ton compte Google ou OpenAI |
 
-Chaque tâche a un **plafond** annoncé avant le clic : 0,10 $ avec Haiku,
-0,50 $ avec Sonnet, au prix API. Si la tâche l'atteint, elle s'arrête.
+Chaque lettre a une **limite** annoncée avant de poster : 0,10 $ avec Haiku,
+0,50 $ avec Sonnet, au prix API. Si le travail l'atteint, il s'arrête.
 
 ## Tes données
 
 - **Tout reste sur ton ordinateur**, dans le dossier `Documents/OpenSpace` :
-  - tes chantiers ;
-  - les fiches de tes collègues (dans `.claude/agents` de chaque chantier) ;
-  - le carnet de tes tâches ;
+  - tes chantiers, une pièce par dossier ;
+  - les fiches de tes Lumignons (dans `.claude/agents` de chaque chantier) ;
+  - ton courrier, et le carnet de ce qui a brûlé ;
   - tes réglages.
 - **OpenSpace n'envoie rien sur internet** : ni statistiques, ni suivi, ni
   compte à créer. Il ouvre seulement des liens dans ton navigateur, quand tu
@@ -126,21 +129,23 @@ toi-même si tu ne veux plus rien garder.
 
 ## Questions fréquentes
 
-**Clawd dit que Claude Code n'est pas relié.**
-Clique sur le bandeau en haut de l'écran : Clawd te dit ce qui manque, avec le
-bouton qui règle ça. Après l'installation ou la connexion, clique sur
-**Revérifier**.
+**Mèche dit que Claude Code n'est pas prêt.**
+Clique sur Mèche : tu verras ce qui manque, avec le bouton qui règle ça. Après
+l'installation ou la connexion, clique sur **Vérifier de nouveau**.
 
 **Est-ce que ça marche sans internet ?**
-L'appli s'ouvre, mais les collègues ne peuvent pas travailler : Claude a besoin
+L'appli s'ouvre, mais les Lumignons ne peuvent pas travailler : Claude a besoin
 d'internet.
 
-**Pourquoi Clawd refuse ma demande ?**
-Elle est trop floue. Un collègue travaille bien quand on lui dit **quoi**, **sur
-quoi**, et **ce qu'on attend**. Clawd refuse avant de lancer : ça ne coûte
-aucun token.
+**Pourquoi ma lettre est refusée ?**
+Elle est trop floue. Un Lumignon travaille bien quand on lui dit **quoi**, **sur
+quoi**, et **ce qu'on attend**. Le refus arrive avant l'envoi : il ne coûte aucun
+token.
 
-**Mes collègues marchent-ils aussi en dehors d'OpenSpace ?**
+**La maison rame, ou les mouvements me gênent.**
+Réglages → « Sans neige ni feuilles qui tombent ».
+
+**Mes Lumignons marchent-ils aussi en dehors d'OpenSpace ?**
 Oui. Leurs fiches sont de vraies fiches d'agents Claude Code. Ouvre Claude Code
 dans le dossier d'un chantier : ils y sont.
 

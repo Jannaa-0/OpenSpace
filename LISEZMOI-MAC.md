@@ -34,9 +34,8 @@ Résultat : `openspace/livrables/OpenSpace-<version>-mac.dmg`
 1. Ouvrir le `.dmg`, glisser OpenSpace dans Applications.
 2. Lancer OpenSpace depuis Applications (pas depuis le Terminal : c'est
    comme ça qu'un vrai utilisateur le lancera, sans le PATH du Terminal).
-3. Vérifier : l'œuf éclot, Clawd parle, le bandeau « Claude Code n'est pas
-   installé » n'apparaît PAS si Claude Code est installé, « Mes IA » liste
-   ce qui est installé.
+3. Vérifier : l'allumette s'allume, Mèche parle, et Claude Code est trouvé s'il est
+   installé (Réglages → Claude Code).
 
 ## ⚠️ Ce qu'il faut savoir
 - L'appli est signée « ad hoc » (sans compte Apple Developer). Sur le Mac
@@ -45,7 +44,7 @@ Résultat : `openspace/livrables/OpenSpace-<version>-mac.dmg`
   Confidentialité et sécurité → « Ouvrir quand même ».
 - Pour supprimer ce blocage, il faudra un compte Apple Developer (payant)
   et la « notarisation » d'Apple. À décider avant la publication.
-- Sur Mac, les collègues « passerelle » utilisent Bash au lieu de PowerShell
+- Sur Mac, les Lumignons qui passent par une autre IA utilisent Bash au lieu de PowerShell
   (géré automatiquement par `agents.js`).
 
 ## Notes de la première fabrication (2026-12-15)

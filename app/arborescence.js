@@ -109,12 +109,12 @@ function blocProfil(r) {
   if (r.prenom) lignes.push(`- Je m'appelle ${r.prenom}.`)
   if (r.niveau) lignes.push(`- ${PHRASE_NIVEAU[r.niveau]}`)
   if (r.style) lignes.push(`- ${PHRASE_STYLE[r.style]}`)
-  const p = pieces(r)
+  const p = r.pieces || pieces(r) // les pièces ajoutées après l'accueil comptent aussi
   if (p.length) {
     lignes.push(`- Mes chantiers : ${p.map(x => x.nom).join(', ')}. ` +
       'Chacun a son dossier ici, avec son propre CLAUDE.md.')
   }
-  if (!lignes.length) lignes.push('- (à compléter avec Clawd)')
+  if (!lignes.length) lignes.push('- (à compléter avec Mèche)')
 
   return [PROFIL[0], '## Qui je suis', ...lignes, PROFIL[1]].join('\n')
 }
@@ -211,7 +211,64 @@ function lireEtat(racine) {
   }
 }
 
+const MAX_PIECES = 12
+
+const ecrireEtat = (racine, etat) =>
+  fs.writeFileSync(dansRacine(racine, FICHIER_ETAT), JSON.stringify(etat, null, 2), 'utf8')
+
+function ecrireBloc(racine, chemin, bloc, reperes) {
+  const cible = dansRacine(racine, chemin)
+  fs.mkdirSync(path.dirname(cible), { recursive: true })
+  const avant = fs.existsSync(cible) ? fs.readFileSync(cible, 'utf8') : ''
+  fs.writeFileSync(cible, fusionner(avant, bloc, reperes), 'utf8')
+}
+
+/** Fait pousser une pièce : un dossier, son CLAUDE.md, et une ligne dans le profil. */
+function ajouterPiece(racine, nom, description) {
+  const etat = lireEtat(racine)
+  if (!etat) return { ok: false, raison: 'etat' }
+  if (etat.pieces.length >= MAX_PIECES) return { ok: false, raison: 'plein' }
+  const dossier = nomDossierSur(nom)
+  if (!dossier || dossier.startsWith('.')) return { ok: false, raison: 'nom' }
+  if (etat.pieces.some(p => p.dossier.toLowerCase() === dossier.toLowerCase())) return { ok: false, raison: 'existe' }
+  // une pièce connue garde sa clé (donc son décor) ; les autres en reçoivent une nouvelle
+  const connue = Object.entries(NOMS_DOSSIERS).find(([c, d]) => d.toLowerCase() === dossier.toLowerCase() && !etat.pieces.some(p => p.cle === c))
+  let n = 1
+  while (etat.pieces.some(p => p.cle === 'piece' + n)) n++
+  const piece = { cle: connue ? connue[0] : 'piece' + n, nom: dossier, dossier }
+  etat.pieces.push(piece)
+  ecrireBloc(racine, path.join(dossier, 'CLAUDE.md'), blocChantier(piece, ligne(description, 200)), CHANTIER)
+  ecrireBloc(racine, 'CLAUDE.md', blocProfil(etat), PROFIL)
+  ecrireEtat(racine, etat)
+  return { ok: true, piece, etat }
+}
+
+/** Ferme une pièce : elle quitte la maison, son dossier et ses fichiers restent. */
+function fermerPiece(racine, cle) {
+  const etat = lireEtat(racine)
+  const piece = etat && etat.pieces.find(p => p.cle === cle)
+  if (!piece) return { ok: false, raison: 'zone' }
+  etat.pieces = etat.pieces.filter(p => p !== piece)
+  ecrireBloc(racine, 'CLAUDE.md', blocProfil(etat), PROFIL)
+  ecrireEtat(racine, etat)
+  return { ok: true, etat, dossier: piece.dossier }
+}
+
+/** Change le prénom, le niveau ou la façon d'expliquer, sans toucher aux pièces. */
+function modifierProfil(racine, brut) {
+  const etat = lireEtat(racine)
+  if (!etat) return { ok: false, raison: 'etat' }
+  const b = brut && typeof brut === 'object' ? brut : {}
+  if (typeof b.prenom === 'string') etat.prenom = ligne(b.prenom, 40)
+  if (parmi(NIVEAUX, b.niveau)) etat.niveau = b.niveau
+  if (parmi(STYLES, b.style)) etat.style = b.style
+  ecrireBloc(racine, 'CLAUDE.md', blocProfil(etat), PROFIL)
+  ecrireEtat(racine, etat)
+  return { ok: true, etat }
+}
+
 module.exports = {
+  ajouterPiece, fermerPiece, modifierProfil, MAX_PIECES,
   normaliser, pieces, planifier, creer, lireEtat, fusionner, nomDossierSur,
   dansRacine, PROFIL, CHANTIER, FICHIER_ETAT,
 }

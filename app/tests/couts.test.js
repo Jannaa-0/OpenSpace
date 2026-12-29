@@ -33,7 +33,7 @@ test('conseil : deux 👎 sur les trois dernières → corriger sa fiche', () =>
   const carnet = { taches: [tache({ avis: 'pasbien', date: il(50) }), tache({ avis: 'bien', date: il(40) }), tache({ avis: 'pasbien', date: il(30) })] }
   const c = C.conseils(carnet, [REDAC], MAINTENANT)
   assert.equal(c[0].cle, 'fiche')
-  assert.match(c[0].texte, /Rédac a eu 2 👎/)
+  assert.match(c[0].texte, /2 réponses à revoir sur les \d dernières de Rédac/)
 })
 
 test('conseil : 3 petites tâches en moins de 30 min → regrouper, avec SON coût d\'entrée', () => {

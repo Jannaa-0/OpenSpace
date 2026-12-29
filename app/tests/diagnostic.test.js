@@ -10,7 +10,7 @@ const PIECES = [{ cle: 'etudes', nom: 'Études' }, { cle: 'travail', nom: 'Trava
 const col = (nom, mission, zone = 'etudes') => ({ zone, fichier: nom.toLowerCase(), nom, mission })
 const cles = o => o.map(x => x.cle)
 
-test('équipe vide : Clawd ne dit rien (c\'est l\'accueil qui guide)', () => {
+test('équipe vide : Mèche ne dit rien (c\'est l\'accueil qui guide)', () => {
   assert.deepEqual(D.observer({ pieces: PIECES, equipe: [], maintenant: MAINTENANT }), [])
 })
 
@@ -43,7 +43,7 @@ test('4 collègues dans une zone, une autre vide → ça déborde', () => {
   const o = D.observer({ pieces: PIECES, equipe: [...eq, col('Vérif', 'Vérifier le travail')], maintenant: MAINTENANT })
   const d = o.find(x => x.cle === 'deborde')
   assert.ok(d)
-  assert.match(d.texte, /5 collègues en Études \(la zone est pleine\), et personne en Travail/)
+  assert.match(d.texte, /5 Lumignons dans la pièce Études \(elle est pleine\), et personne dans la pièce Travail/)
 })
 
 test('il dort : 14 jours sans rien, depuis l\'embauche ou la dernière tâche', () => {
@@ -51,7 +51,7 @@ test('il dort : 14 jours sans rien, depuis l\'embauche ou la dernière tâche', 
   const vieux = { 'etudes|rédac': MAINTENANT - 30 * JOUR }
   const o = D.observer({ pieces: PIECES.slice(0, 1), equipe: [a], embauches: vieux, maintenant: MAINTENANT })
   assert.equal(o[0].cle, 'dort')
-  assert.match(o[0].texte, /embauché il y a 4 semaines et n'a jamais travaillé/)
+  assert.match(o[0].texte, /allumé il y a 4 semaines et n'a jamais travaillé/)
   const carnet = { taches: [{ zone: 'etudes', fichier: 'rédac', date: new Date(MAINTENANT - 2 * JOUR).toISOString() }] }
   assert.deepEqual(D.observer({ pieces: PIECES.slice(0, 1), equipe: [a], embauches: vieux, carnet, maintenant: MAINTENANT }), [])
 })

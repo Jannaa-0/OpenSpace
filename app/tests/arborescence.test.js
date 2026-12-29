@@ -103,7 +103,7 @@ test('les réponses inventées par la page sont ignorées', () => {
 test('tout passer écrit quand même un profil minimal, sans pièce', () => {
   const plan = A.planifier({})
   assert.equal(plan.fichiers.length, 1)
-  assert.match(plan.fichiers[0].bloc, /à compléter avec Clawd/)
+  assert.match(plan.fichiers[0].bloc, /à compléter avec Mèche/)
 })
 
 test('« Autre » prend le nom donné, et un doublon ne crée pas deux pièces', () => {
