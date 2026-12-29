@@ -1,4 +1,4 @@
-// OpenSpace — les choix proposés quand on allume un Lumignon.
+// OpenSpace — les choix proposés quand on embauche un collègue.
 // Partagé : la page s'en sert pour poser les questions, le processus principal
 // pour revalider les réponses. Aucune dépendance.
 ;(function (racine, fabrique) {

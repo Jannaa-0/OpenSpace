@@ -1,8 +1,8 @@
-// OpenSpace 3 — la maison : ce que le jeu retient, en plus des fiches.
+// OpenSpace 3 — l'open space : ce que le jeu retient, en plus des fiches.
 // Processus principal UNIQUEMENT.
 //
 //   .openspace-maison.json      réglages, décor, allures, souvenirs
-//   .openspace-courrier/<id>.json   chaque lettre et sa réponse, en entier
+//   .openspace-courrier/<id>.json   chaque note et sa réponse, en entier
 //
 // Écriture « prudente » : on écrit à côté, on garde l'ancienne version, puis on
 // échange. Une coupure de courant ne peut plus effacer le fichier.
@@ -52,11 +52,11 @@ const objet = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {}
 const cleSure = k => typeof k === 'string' && k.length < 120 && !['__proto__', 'constructor', 'prototype'].includes(k)
 
 const allureSure = a => ({
-  teinte: TEINTES.includes(objet(a).teinte) ? a.teinte : 'miel',
+  teinte: TEINTES.includes(objet(a).teinte) ? a.teinte : 'ocre',
   accessoire: ACCESSOIRES.includes(objet(a).accessoire) ? a.accessoire : 'rien',
 })
 
-/** Une allure stable pour un Lumignon qui n'en a pas (une fiche faite à la main, par exemple). */
+/** Une allure stable pour un collègue qui n'en a pas (une fiche faite à la main, par exemple). */
 function allureParDefaut(id) {
   let h = 7
   for (const c of String(id)) h = (h * 31 + c.codePointAt(0)) >>> 0
@@ -110,7 +110,7 @@ function decouvrir(racine, cle, date = new Date().toISOString()) {
 }
 
 // ---------------------------------------------------------------------------
-//  Le courrier : la lettre ET la réponse, gardées sur l'ordinateur
+//  Le courrier : la note ET la réponse, gardées sur l'ordinateur
 // ---------------------------------------------------------------------------
 
 /** Un identifiant de tâche → un nom de fichier sûr (les « : » sont interdits sous Windows). */
@@ -137,7 +137,7 @@ function marquerLue(racine, id) {
   return Boolean(l)
 }
 
-/** Toutes les lettres, la plus récente d'abord. */
+/** Toutes les notes, la plus récente d'abord. */
 function lireCourrier(racine) {
   let noms = []
   const d = dansRacine(racine, COURRIER)
@@ -147,13 +147,13 @@ function lireCourrier(racine) {
     try {
       const x = JSON.parse(fs.readFileSync(path.join(d, f), 'utf8'))
       if (x && typeof x.id === 'string' && nomLettre(x.id) === f) l.push(x)
-    } catch { /* une lettre abîmée n'empêche pas de lire les autres */ }
+    } catch { /* une note abîmée n'empêche pas de lire les autres */ }
   }
   return l.sort((a, b) => String(b.date).localeCompare(String(a.date)))
 }
 
 // ---------------------------------------------------------------------------
-//  Joindre un document : une COPIE, rangée dans la pièce du Lumignon
+//  Joindre un document : une COPIE, rangée dans la zone du collègue
 // ---------------------------------------------------------------------------
 
 // Ce que Claude Code sait lire directement (texte, code, PDF, images)

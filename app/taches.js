@@ -23,7 +23,7 @@ const { ecrirePrudemment, lireJson } = require('./maison')
 // Plafond par tâche, en dollars au prix API (≈ ce qu'un utilisateur API paierait)
 const PLAFOND = { haiku: 0.10, sonnet: 0.50 }
 const MAX_DEMANDE = 2000
-const MAX_REPONSE = 60_000 // la lettre est gardée en entier
+const MAX_REPONSE = 60_000 // la note est gardée en entier
 const DELAI_MAX = 10 * 60 * 1000 // 10 minutes, puis on arrête
 const FICHIER_CARNET = '.openspace-carnet.json'
 const MAX_CARNET = 500
@@ -37,7 +37,7 @@ function verifierDemande(demande, suite = false) {
   const t = String(demande || '').trim()
   if (!t) return { ok: false, raison: 'vide' }
   if (t.length > MAX_DEMANDE) return { ok: false, raison: 'longue' }
-  // une suite s'appuie sur la lettre d'avant : « plus court » y est très clair
+  // une suite s'appuie sur la note d'avant : « plus court » y est très clair
   if (!suite && E.estFloue(t)) return { ok: false, raison: 'floue' }
   return { ok: true, texte: t }
 }
@@ -172,7 +172,7 @@ function lancer(cheminClaude, plan, demande, { lancerProcessus = spawn, delai = 
   })
 }
 
-// Ce que fait le Lumignon, dit simplement. Le nom du fichier, jamais le chemin.
+// Ce que fait le collègue, dit simplement. Le nom du fichier, jamais le chemin.
 const nomDe = f => String(f || '').split(/[\\/]/).pop().slice(0, 60)
 const GESTES = {
   Read: i => `lit ${nomDe(i.file_path) || 'un fichier'}`,
@@ -213,7 +213,7 @@ function quota(e) {
   }
 }
 
-/** Répondre à un Lumignon : il ne se souvient de rien, on lui redonne l'échange d'avant. */
+/** Répondre à un collègue : il ne se souvient de rien, on lui redonne l'échange d'avant. */
 function avecSuite(precedente, demande) {
   if (!precedente) return demande
   return [
@@ -260,7 +260,7 @@ function usageAutreIA(evenements) {
   return appels ? { jetons, appels } : null
 }
 
-/** Les tokens déjà brûlés par une tâche sans bilan final (arrêtée, coupée). Un minimum, pas un total exact. */
+/** Les tokens déjà consommés par une tâche sans bilan final (arrêtée, coupée). Un minimum, pas un total exact. */
 function consommeEnRoute(sortie) {
   const parMessage = new Map() // un même message revient plusieurs fois : on garde son dernier état
   for (const l of String(sortie || '').split('\n')) {

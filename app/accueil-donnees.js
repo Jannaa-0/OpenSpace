@@ -1,4 +1,4 @@
-// OpenSpace — les choix proposés à l'arrivée dans la maison.
+// OpenSpace — les choix proposés à l'arrivée dans l'open space.
 // Partagé entre la page (window.Accueil) et le processus principal (require).
 // Aucune question ne coûte de jeton : tout est écrit d'avance.
 ;(function (racine) {

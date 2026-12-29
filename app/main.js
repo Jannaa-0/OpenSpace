@@ -106,12 +106,12 @@ function ouvrirFenetre() {
   fenetre.webContents.on('will-navigate', e => e.preventDefault())
   fenetre.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
 
-  // Quitter pendant qu'un Lumignon travaille : on demande avant de perdre son travail.
+  // Quitter pendant qu'un collègue travaille : on demande avant de perdre son travail.
   fenetre.on('close', e => {
     if (!enCours.size || process.env.OPENSPACE_ESSAI) return
     const choix = dialog.showMessageBoxSync(fenetre, {
       type: 'question', buttons: ['Rester', 'Quitter quand même'], defaultId: 0, cancelId: 0, title: 'OpenSpace',
-      message: enCours.size > 1 ? `${enCours.size} Lumignons travaillent encore.` : 'Un Lumignon travaille encore.',
+      message: enCours.size > 1 ? `${enCours.size} collègues travaillent encore.` : 'Un collègue travaille encore.',
       detail: 'Si tu quittes maintenant, leur travail s\'arrête et leur réponse est perdue.',
     })
     if (choix === 0) e.preventDefault()
@@ -135,7 +135,7 @@ ipcMain.handle('claude:aide', () => shell.openExternal('https://code.claude.com/
 
 // L'accueil. La page envoie des réponses ; c'est ICI qu'elles sont revalidées
 // et transformées en fichiers. La page ne choisit jamais un chemin.
-/** Tout ce que la page a besoin de savoir pour dessiner la maison. */
+/** Tout ce que la page a besoin de savoir pour dessiner l'open space. */
 async function toutLire() {
   const r = racine(), etat = arbo.lireEtat(r)
   const t = await trouves(), choix = ia.lireChoix(r)
@@ -175,7 +175,7 @@ ipcMain.handle('openspace:ouvrirDoc', (_e, cle) => {
 })
 
 // L'embauche. La zone est revérifiée contre .openspace.json : la page ne
-// désigne jamais un dossier, seulement une clé de pièce qui doit exister.
+// désigne jamais un dossier, seulement une clé de zone qui doit exister.
 ipcMain.handle('openspace:apercuAgent', async (_e, poste) => {
   const plan = agents.planifier(racine(), arbo.lireEtat(racine()), poste, await passerelles())
   if (!plan.ok) return plan
@@ -213,7 +213,7 @@ ipcMain.handle('openspace:creer', (_e, reponses) => {
 ipcMain.handle('openspace:ouvrirDossier', () => shell.openPath(racine()))
 
 // ---------------------------------------------------------------------------
-//  La maison : pièces, décor, allures, souvenirs, réglages (voir maison.js)
+//  L'open space : zones, décor, allures, souvenirs, réglages (voir maison.js)
 // ---------------------------------------------------------------------------
 
 /** Une action qui écrit : elle rend toujours un résultat, jamais une erreur brute. */
@@ -260,7 +260,7 @@ sur('openspace:ouvrirFichier', async (zone, relatif) => {
   return { ok: true }
 })
 
-// Un lien cité dans une réponse : seulement s'il est VRAIMENT dans la lettre, et
+// Un lien cité dans une réponse : seulement s'il est VRAIMENT dans la note, et
 // après avoir montré le site. (La page ne peut pas ouvrir une adresse de son choix.)
 sur('openspace:ouvrirLien', async (id, url) => {
   const l = maison.lireLettre(racine(), textes(id))
@@ -280,7 +280,7 @@ sur('openspace:ouvrirLien', async (id, url) => {
 
 const textes = v => typeof v === 'string' ? v : ''
 
-// Plusieurs Lumignons peuvent travailler en même temps, mais un seul par pièce :
+// Plusieurs collègues peuvent travailler en même temps, mais un seul par zone :
 // ainsi, un fichier créé est toujours attribué au bon.
 const MAX_EN_MEME_TEMPS = 3
 const enCours = new Map() // id → { zone, arreter }
@@ -296,7 +296,7 @@ function place(id, zone) {
 /** La réserve du jour est-elle vide ? (0 = pas de limite) */
 function reserveVide() {
   const { reserve } = maison.lire(racine()).reglages
-  return reserve > 0 && J.buches(couts.duJour(taches.lireCarnet(racine())).jetons) >= reserve
+  return reserve > 0 && J.tasses(couts.duJour(taches.lireCarnet(racine())).jetons) >= reserve
 }
 
 /** Lance une tâche en prévenant la page de chaque geste. */
@@ -384,7 +384,7 @@ sur('openspace:arreter', (zone, fichier) => {
   return { ok: true }
 })
 
-// La balance : la même demande à la petite flamme (Haiku) puis à la grande
+// La balance : la même demande à Haiku puis à Sonnet
 // (Sonnet), sans rien écrire, pour comparer.
 sur('openspace:comparer', async brut => {
   const d = brut && typeof brut === 'object' ? brut : {}
@@ -413,7 +413,7 @@ sur('openspace:comparer', async brut => {
   }
 })
 
-// « Mes dépenses » : le compteur du jour, chaque collègue, et les conseils de Mèche.
+// « Mes dépenses » : le compteur du jour, chaque collègue, et les conseils de Clawd.
 ipcMain.handle('openspace:depenses', () => {
   const carnet = taches.lireCarnet(racine())
   const equipe = equipeActuelle()
@@ -424,7 +424,7 @@ ipcMain.handle('openspace:depenses', () => {
   }
 })
 
-// « L'image qui enseigne » : ce que Mèche remarque dans l'équipe (sans IA).
+// « L'image qui enseigne » : ce que Clawd remarque dans l'équipe (sans IA).
 ipcMain.handle('openspace:diagnostic', () => {
   const etat = arbo.lireEtat(racine())
   const pieces = (etat && etat.pieces) || []
@@ -505,12 +505,12 @@ ipcMain.handle('openspace:ouvrirChantier', (_e, zone) => {
   if (piece) shell.openPath(arbo.dansRacine(racine(), piece.dossier))
 })
 
-// Une seule maison ouverte à la fois : deux fenêtres écriraient dans les mêmes fichiers.
+// Un seul open space ouvert à la fois : deux fenêtres écriraient dans les mêmes fichiers.
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
   app.on('second-instance', () => { if (fenetre) { if (fenetre.isMinimized()) fenetre.restore(); fenetre.focus() } })
   app.whenReady().then(ouvrirFenetre)
   app.on('window-all-closed', () => app.quit())
-  // rien ne continue à brûler des tokens après la fermeture
+  // rien ne continue à consommer des tokens après la fermeture
   app.on('will-quit', () => { for (const t of enCours.values()) if (t.arreter) t.arreter() })
 }

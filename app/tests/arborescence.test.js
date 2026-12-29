@@ -21,7 +21,7 @@ function dossierTemporaire() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'openspace-test-'))
 }
 
-test('crée le profil, une pièce par chantier, et l\'état', () => {
+test('crée le profil, une zone par chantier, et l\'état', () => {
   const racine = dossierTemporaire()
   try {
     const { fait } = A.creer(racine, REPONSES, '2026-12-15')
@@ -72,7 +72,7 @@ test('refaire l\'accueil remplace notre bloc, sans le dupliquer', () => {
   }
 })
 
-test('un nom de pièce piégé ne sort jamais du dossier', () => {
+test('un nom de zone piégé ne sort jamais du dossier', () => {
   for (const piege of ['../../Windows', '..\\..\\x', 'C:\\pirate', '/etc', 'CON', '...', '<>:"|?*']) {
     const nom = A.nomDossierSur(piege)
     if (nom !== null) {
@@ -100,13 +100,13 @@ test('les réponses inventées par la page sont ignorées', () => {
   assert.equal(r.style, '')
 })
 
-test('tout passer écrit quand même un profil minimal, sans pièce', () => {
+test('tout passer écrit quand même un profil minimal, sans zone', () => {
   const plan = A.planifier({})
   assert.equal(plan.fichiers.length, 1)
-  assert.match(plan.fichiers[0].bloc, /à compléter avec Mèche/)
+  assert.match(plan.fichiers[0].bloc, /à compléter avec Clawd/)
 })
 
-test('« Autre » prend le nom donné, et un doublon ne crée pas deux pièces', () => {
+test('« Autre » prend le nom donné, et un doublon ne crée pas deux zones', () => {
   const plan = A.planifier({ chantiers: ['travail', 'autre'], chantierAutre: 'travail' })
   assert.deepEqual(plan.pieces.map(p => p.dossier), ['Travail'])
   const plan2 = A.planifier({ chantiers: ['autre'], chantierAutre: 'Mon association' })

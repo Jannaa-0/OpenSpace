@@ -73,7 +73,7 @@ function normaliser(brut) {
   }
 }
 
-/** La liste des pièces : clé, nom affiché, nom du dossier. Sans doublon. */
+/** La liste des zones : clé, nom affiché, nom du dossier. Sans doublon. */
 function pieces(r) {
   const vus = new Set()
   const liste = []
@@ -109,12 +109,12 @@ function blocProfil(r) {
   if (r.prenom) lignes.push(`- Je m'appelle ${r.prenom}.`)
   if (r.niveau) lignes.push(`- ${PHRASE_NIVEAU[r.niveau]}`)
   if (r.style) lignes.push(`- ${PHRASE_STYLE[r.style]}`)
-  const p = r.pieces || pieces(r) // les pièces ajoutées après l'accueil comptent aussi
+  const p = r.pieces || pieces(r) // les zones ajoutées après l'accueil comptent aussi
   if (p.length) {
     lignes.push(`- Mes chantiers : ${p.map(x => x.nom).join(', ')}. ` +
       'Chacun a son dossier ici, avec son propre CLAUDE.md.')
   }
-  if (!lignes.length) lignes.push('- (à compléter avec Mèche)')
+  if (!lignes.length) lignes.push('- (à compléter avec Clawd)')
 
   return [PROFIL[0], '## Qui je suis', ...lignes, PROFIL[1]].join('\n')
 }
@@ -223,7 +223,7 @@ function ecrireBloc(racine, chemin, bloc, reperes) {
   fs.writeFileSync(cible, fusionner(avant, bloc, reperes), 'utf8')
 }
 
-/** Fait pousser une pièce : un dossier, son CLAUDE.md, et une ligne dans le profil. */
+/** Installe une zone : un dossier, son CLAUDE.md, et une ligne dans le profil. */
 function ajouterPiece(racine, nom, description) {
   const etat = lireEtat(racine)
   if (!etat) return { ok: false, raison: 'etat' }
@@ -231,7 +231,7 @@ function ajouterPiece(racine, nom, description) {
   const dossier = nomDossierSur(nom)
   if (!dossier || dossier.startsWith('.')) return { ok: false, raison: 'nom' }
   if (etat.pieces.some(p => p.dossier.toLowerCase() === dossier.toLowerCase())) return { ok: false, raison: 'existe' }
-  // une pièce connue garde sa clé (donc son décor) ; les autres en reçoivent une nouvelle
+  // une zone connue garde sa clé (donc son décor) ; les autres en reçoivent une nouvelle
   const connue = Object.entries(NOMS_DOSSIERS).find(([c, d]) => d.toLowerCase() === dossier.toLowerCase() && !etat.pieces.some(p => p.cle === c))
   let n = 1
   while (etat.pieces.some(p => p.cle === 'piece' + n)) n++
@@ -243,7 +243,7 @@ function ajouterPiece(racine, nom, description) {
   return { ok: true, piece, etat }
 }
 
-/** Ferme une pièce : elle quitte la maison, son dossier et ses fichiers restent. */
+/** Ferme une zone : elle quitte l'open space, son dossier et ses fichiers restent. */
 function fermerPiece(racine, cle) {
   const etat = lireEtat(racine)
   const piece = etat && etat.pieces.find(p => p.cle === cle)
@@ -254,7 +254,7 @@ function fermerPiece(racine, cle) {
   return { ok: true, etat, dossier: piece.dossier }
 }
 
-/** Change le prénom, le niveau ou la façon d'expliquer, sans toucher aux pièces. */
+/** Change le prénom, le niveau ou la façon d'expliquer, sans toucher aux zones. */
 function modifierProfil(racine, brut) {
   const etat = lireEtat(racine)
   if (!etat) return { ok: false, raison: 'etat' }

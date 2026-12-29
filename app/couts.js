@@ -1,6 +1,6 @@
 // OpenSpace — les comparaisons de coût qui marquent.
 // Fonctions pures sur le carnet des tâches (aucune IA, aucun disque) :
-// le compteur du jour, « comparé à d'habitude », et les conseils de Mèche.
+// le compteur du jour, « comparé à d'habitude », et les conseils de Clawd.
 //
 // Les chiffres des conseils viennent du carnet de l'utilisateur, ou de
 // mesures réelles des 2026-12-16 et 2026-12-29 (claude 2.1.326, même agent, même
@@ -42,7 +42,7 @@ function comparer(haiku, sonnet) {
 }
 
 /**
- * Les conseils de Mèche, du plus utile au moins utile. Sans IA.
+ * Les conseils de Clawd, du plus utile au moins utile. Sans IA.
  * equipe = agents.lireEquipe (pour le nom et le cerveau ACTUEL de chacun).
  */
 function conseils(carnet, equipe, maintenant = new Date()) {
@@ -72,7 +72,7 @@ function conseils(carnet, equipe, maintenant = new Date()) {
         const entree = Math.min(...paquet.map(t => t.lu || t.jetons || 0))
         liste.push({
           cle: 'regrouper', zone: c.zone, fichier: c.fichier, entree,
-          texte: `Tu as posté ${paquet.length} petites lettres à ${c.nom} en moins d'une demi-heure. Chacune lui fait lire environ ${Math.round(entree).toLocaleString('fr-FR')} tokens rien que pour démarrer : regroupe-les en une seule.`,
+          texte: `Tu as envoyé ${paquet.length} petites notes à ${c.nom} en moins d'une demi-heure. Chacune lui fait lire environ ${Math.round(entree).toLocaleString('fr-FR')} tokens rien que pour démarrer : regroupe-les en une seule.`,
         })
         break
       }
@@ -87,7 +87,7 @@ function conseils(carnet, equipe, maintenant = new Date()) {
     if (siennes.length >= 3 && oui >= 2 && !siennes.some(t => t.avis === 'pasbien')) {
       liste.push({
         cle: 'haiku', zone: c.zone, fichier: c.fichier,
-        texte: `${c.nom} brûle une grande flamme (Sonnet) et tout se passe bien. Essaie la balance, depuis sa fiche : sur une même question, la petite flamme (Haiku) a coûté 10 à 32 fois moins.`,
+        texte: `${c.nom} travaille avec Sonnet et tout se passe bien. Essaie la balance, depuis sa fiche : sur une même question, Haiku a coûté 10 à 32 fois moins.`,
       })
     }
   }
@@ -99,7 +99,7 @@ function conseils(carnet, equipe, maintenant = new Date()) {
   if (recentes.length >= 4 && espacees >= 3) {
     liste.push({
       cle: 'enchainer',
-      texte: 'Tes lettres sont souvent espacées de plus d\'une heure. Juste après une réponse, Claude garde encore une partie de ses consignes en mémoire : postées à la suite, elles coûtent 35 à 60 % de moins.',
+      texte: 'Tes notes sont souvent espacées de plus d\'une heure. Juste après une réponse, Claude garde encore une partie de ses consignes en mémoire : envoyées à la suite, elles coûtent 35 à 60 % de moins.',
     })
   }
   return liste

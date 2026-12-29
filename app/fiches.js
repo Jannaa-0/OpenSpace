@@ -113,7 +113,7 @@ function humain(l) {
     return 'Ses droits : ' + droits.join(', ')
   }
   m = l.match(/^model:\s*(\S+)/)
-  if (m) return 'Sa flamme : ' + (m[1] === 'sonnet' ? 'la grande (Sonnet)' : 'la petite (Haiku)')
+  if (m) return 'Son modèle : ' + (m[1] === 'sonnet' ? 'Sonnet' : 'Haiku')
   m = l.match(/^description:\s*(.*)$/)
   if (m) return 'Sa présentation pour Claude : ' + m[1].replace(/^"|"$/g, '')
   return l.replace(/^-\s*/, '')
@@ -194,9 +194,9 @@ function corriger(texte, motif, autre = '') {
     case 'leger': {
       if (passerelle) return { ok: false, raison: 'passerelle' }
       if (v.modele === 'haiku') {
-        return fini(ecrireEntete(texte, 'model', 'sonnet'), 'Il passe à la grande flamme (Sonnet) : il réfléchit mieux, mais chaque lettre brûle plus (limite de 0,50 $ au lieu de 0,10 $).')
+        return fini(ecrireEntete(texte, 'model', 'sonnet'), 'Il passe à Sonnet : il réfléchit mieux, mais chaque note consomme plus (limite de 0,50 $ au lieu de 0,10 $).')
       }
-      return fini(ajouterRegle(texte, T_FACON, REGLE.verifier), 'Il a déjà la grande flamme : on lui demande plutôt de se relire avant de rendre.')
+      return fini(ajouterRegle(texte, T_FACON, REGLE.verifier), 'Il a déjà Sonnet, le modèle le plus fort de l\'équipe : on lui demande plutôt de se relire avant de rendre.')
     }
     case 'autre': {
       const t = A.ligne(autre, E.MAX_TEXTE)

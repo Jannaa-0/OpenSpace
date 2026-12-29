@@ -1,5 +1,5 @@
 // OpenSpace 3 — les sons. Tous fabriqués ici, à la volée : aucun fichier audio.
-// Le feu, le vent, le papier, et une musique très lente qui ne se répète jamais.
+// L'air du bureau, un clavier au loin, le papier, et une musique très lente qui ne se répète jamais.
 ;(function () {
   'use strict'
   let ctx = null, sortie, busSons, busMusique, busFond, bruit, minuterie = null, prochain = 0
@@ -40,23 +40,24 @@
     o.connect(g); g.connect(bus); o.start(t); o.stop(t + attaque + chute + 0.05)
   }
 
-  /** Le feu qui crépite et le vent dehors, tout bas. */
+  /** Le bruit de fond d'un bureau calme : l'air qui circule, et quelqu'un qui tape au loin. */
   function fond() {
-    const feu = ctx.createBufferSource(), f1 = ctx.createBiquadFilter(), g1 = ctx.createGain()
-    feu.buffer = bruit; feu.loop = true; f1.type = 'lowpass'; f1.frequency.value = 240; g1.gain.value = 0.42
-    feu.connect(f1); f1.connect(g1); g1.connect(busFond); feu.start()
+    const air = ctx.createBufferSource(), f1 = ctx.createBiquadFilter(), g1 = ctx.createGain()
+    air.buffer = bruit; air.loop = true; f1.type = 'lowpass'; f1.frequency.value = 210; g1.gain.value = 0.36
+    air.connect(f1); f1.connect(g1); g1.connect(busFond); air.start()
     const vent = ctx.createBufferSource(), f2 = ctx.createBiquadFilter(), g2 = ctx.createGain(), l = ctx.createOscillator(), lg = ctx.createGain()
-    vent.buffer = bruit; vent.loop = true; vent.playbackRate.value = 0.7; f2.type = 'bandpass'; f2.frequency.value = 420; f2.Q.value = 1.6; g2.gain.value = 0.14
-    l.frequency.value = 0.07; lg.gain.value = 170; l.connect(lg); lg.connect(f2.frequency); l.start()
+    vent.buffer = bruit; vent.loop = true; vent.playbackRate.value = 0.7; f2.type = 'bandpass'; f2.frequency.value = 520; f2.Q.value = 1.1; g2.gain.value = 0.07
+    l.frequency.value = 0.05; lg.gain.value = 120; l.connect(lg); lg.connect(f2.frequency); l.start()
     vent.connect(f2); f2.connect(g2); g2.connect(busFond); vent.start(0, 1)
-    const crac = () => {
+    // un mot tapé au clavier, puis un silence : jamais un rythme régulier
+    const taper = () => {
       if (ctx.state === 'running' && !document.hidden && reglages.sons > 0) {
-        const n = Math.random() < 0.25 ? 3 : 1
-        for (let i = 0; i < n; i++) souffle({ f: 1400 + Math.random() * 3200, q: 2.5, v: 0.1 + Math.random() * 0.22, attaque: 0.001, chute: 0.012 + Math.random() * 0.035, quand: i * 0.05, bus: busFond })
+        const n = 3 + Math.floor(Math.random() * 7), v = 0.05 + Math.random() * 0.07
+        for (let i = 0, t = 0; i < n; i++, t += 0.09 + Math.random() * 0.13) souffle({ f: 1700 + Math.random() * 900, q: 1.8, v: v * (0.7 + Math.random() * 0.6), attaque: 0.002, chute: 0.022, quand: t, bus: busFond })
       }
-      setTimeout(crac, 140 + Math.random() * 900)
+      setTimeout(taper, 2600 + Math.random() * 6500)
     }
-    crac()
+    taper()
   }
 
   // la musique : quatre accords doux, quelques notes de boîte à musique
@@ -84,7 +85,9 @@
     clic() { note({ f: 620, vers: 420, v: 0.13, chute: 0.06 }) },
     tampon() { note({ f: 170, vers: 70, v: 0.32, chute: 0.13 }); souffle({ f: 700, v: 0.14, chute: 0.05 }) },
     poste() { souffle({ f: 700, q: 1.2, v: 0.22, attaque: 0.16, chute: 0.34, vers: 3200 }); [523.3, 784].forEach((f, i) => note({ f, v: 0.06, chute: 0.7, quand: 0.34 + i * 0.1 })) },
-    allumette() { souffle({ f: 3800, q: 0.6, v: 0.42, attaque: 0.05, chute: 0.5, vers: 900 }); souffle({ type: 'lowpass', f: 700, v: 0.7, attaque: 0.16, chute: 1.1, quand: 0.2, vers: 220 }) },
+    // le clac, les néons qui prennent, puis la machine à café qui démarre
+    interrupteur() { note({ f: 1500, vers: 500, v: 0.16, attaque: 0.001, chute: 0.03 }); souffle({ f: 2600, q: 1.4, v: 0.3, attaque: 0.001, chute: 0.035 }); note({ f: 100, v: 0.1, attaque: 0.12, chute: 0.7, quand: 0.08, forme: 'triangle' }); souffle({ f: 900, q: 0.8, v: 0.2, attaque: 0.3, chute: 1.1, quand: 0.35, vers: 2400 }) },
+    tasse() { note({ f: 2100, v: 0.07, attaque: 0.001, chute: 0.22 }); note({ f: 3350, v: 0.03, attaque: 0.001, chute: 0.14 }); souffle({ f: 1100, q: 0.9, v: 0.14, attaque: 0.1, chute: 0.4, quand: 0.08, vers: 2200 }) },
     carillon() { [659.3, 784, 1046.5].forEach((f, i) => { note({ f, v: 0.11, chute: 1.5, quand: i * 0.13 }); note({ f: f * 2.76, v: 0.018, chute: 0.5, quand: i * 0.13 }) }) },
     pousse() { note({ f: 150, vers: 420, v: 0.16, attaque: 0.02, chute: 0.3 }); [392, 523.3, 659.3].forEach((f, i) => note({ f, v: 0.07, chute: 0.8, quand: 0.22 + i * 0.08 })) },
     souvenir() { [523.3, 659.3, 784, 1046.5, 1318.5].forEach((f, i) => note({ f, v: 0.085, chute: 1.9, quand: i * 0.11 })) },

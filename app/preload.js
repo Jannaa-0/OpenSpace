@@ -22,6 +22,6 @@ const ACTIONS = [
 ]
 const api = {}
 for (const nom of ACTIONS) api[nom] = (...args) => ipcRenderer.invoke('openspace:' + nom, ...args)
-// le direct : ce que fait un Lumignon pendant qu'il travaille
+// le direct : ce que fait un collègue pendant qu'il travaille
 api.surDirect = suite => { ipcRenderer.on('openspace:direct', (_e, d) => suite(d)) }
 contextBridge.exposeInMainWorld('openspace', api)

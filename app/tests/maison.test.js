@@ -22,10 +22,13 @@ test('réglages : seules les valeurs connues sont gardées', () => {
 test('décor et allure : rien d\'inconnu, et jamais de clé piégée', () => {
   const d = dossier()
   M.decorer(d, 'etudes', 'nuit'); M.decorer(d, 'travail', 'fluo'); M.decorer(d, '__proto__', 'nuit')
-  M.habiller(d, 'etudes|a', { teinte: 'ciel', accessoire: 'chapeau' })
+  M.habiller(d, 'etudes|a', { teinte: 'bleu', accessoire: 'chapeau' })
   const m = M.lire(d)
   assert.deepEqual(m.ambiances, { etudes: 'nuit' })
-  assert.deepEqual(m.allures['etudes|a'], { teinte: 'ciel', accessoire: 'rien' })
+  assert.deepEqual(m.allures['etudes|a'], { teinte: 'bleu', accessoire: 'rien' })
+  // une couleur inconnue (une ancienne version, un fichier abîmé) retombe sur une couleur qui existe
+  M.habiller(d, 'etudes|b', { teinte: 'inconnue', accessoire: 'casque' })
+  assert.ok(J.TEINTES[M.lire(d).allures['etudes|b'].teinte])
   assert.deepEqual(M.allureParDefaut('x|y'), M.allureParDefaut('x|y'))
 })
 
@@ -73,7 +76,7 @@ test('ouvrir d\'un clic : jamais un programme ni un script', () => {
   for (const f of ['a.exe', 'b.ps1', 'c.bat', 'd.html', 'e.js', 'f.lnk', 'pdf', 'x.pdf.exe']) assert.ok(!M.peutSouvrir(f), f)
 })
 
-test('les trois repères d\'une lettre', () => {
+test('les trois repères d\'une note', () => {
   assert.deepEqual(J.reperes('Résume mon cours sur les masques de sous-réseau en 5 points'), { quoi: true, surQuoi: true, attendu: true })
   assert.deepEqual(J.reperes(''), { quoi: false, surQuoi: false, attendu: false })
   assert.equal(J.reperes('bonjour toi').quoi, false)

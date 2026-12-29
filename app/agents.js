@@ -6,7 +6,7 @@
 //
 // Règles :
 //  - les réponses de la page sont revalidées ici
-//  - la zone doit être une pièce qui existe vraiment (lue dans .openspace.json)
+//  - la zone doit être une zone qui existe vraiment (lue dans .openspace.json)
 //  - aucun chemin ne sort du dossier OpenSpace
 //  - un agent existant n'est JAMAIS écrasé (création exclusive)
 //  - jamais de ligne tools vide : sans elle, un agent hérite de TOUS les outils
@@ -217,7 +217,7 @@ function contenu(p, piece, prenom, info) {
     `model: ${passerelle ? 'haiku' : MODELE[p.niveau]}`,
     '---',
     '',
-    `Tu es ${p.nom || 'un Lumignon'}, un petit assistant dans la maison de ${qui}. Ta pièce : « ${piece.nom} ».`,
+    `Tu es ${p.nom || 'un collègue'}, un petit assistant dans l'open space de ${qui}. Ta zone : « ${piece.nom} ».`,
     '',
     '## Ta mission',
     `${p.mission}.`,

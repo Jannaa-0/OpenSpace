@@ -1,7 +1,7 @@
 // OpenSpace — « l'image qui enseigne ». L'open space n'est pas une
-// décoration, c'est un diagnostic : Mèche repère ce qui cloche dans
+// décoration, c'est un diagnostic : Clawd repère ce qui cloche dans
 // l'équipe et le montre du doigt. Sans IA (0 token), à partir du disque
-// (pièces, fiches) et du carnet des tâches. Processus principal.
+// (zones, fiches) et du carnet des tâches. Processus principal.
 'use strict'
 
 const JOUR = 24 * 60 * 60 * 1000
@@ -60,7 +60,7 @@ function observer({ pieces = [], equipe = [], carnet = { taches: [] }, embauches
       obs.push({ cle: 'dort', zone: c.zone, collegues: [ref(c)], signe: 'dort',
         texte: sesTaches(c).length
           ? `${c.nom} n'a rien fait depuis ${quand}. Tu le gardes ?`
-          : `${c.nom} s'est allumé il y a ${quand} et n'a jamais travaillé. Tu le gardes ?` })
+          : `${c.nom} est là depuis ${quand} et n'a jamais travaillé. Tu le gardes ?` })
     }
   }
 
@@ -79,7 +79,7 @@ function observer({ pieces = [], equipe = [], carnet = { taches: [] }, embauches
   // 4. personne ne vérifie le travail des autres (à partir de 3 collègues)
   if (equipe.length >= 3 && !equipe.some(c => RELIT.test(c.mission + ' ' + c.nom))) {
     obs.push({ cle: 'relecteur', zone: equipe[0].zone, collegues: [],
-      texte: `Tes ${equipe.length} Lumignons écrivent, mais personne ne relit. Une IA se trompe parfois avec aplomb : un relecteur attrape ces erreurs.` })
+      texte: `Tes ${equipe.length} collègues écrivent, mais personne ne relit. Une IA se trompe parfois avec aplomb : un relecteur attrape ces erreurs.` })
   }
 
   // 5. une zone qui déborde pendant que d'autres sont vides
@@ -90,7 +90,7 @@ function observer({ pieces = [], equipe = [], carnet = { taches: [] }, embauches
       const n = parZone(p.cle)
       if (n >= 4) {
         obs.push({ cle: 'deborde', zone: p.cle, collegues: [],
-          texte: `${n} Lumignons dans la pièce ${p.nom}${n >= MAX_PAR_ZONE ? ' (elle est pleine)' : ''}, et personne dans la pièce ${vides.map(v => v.nom).join(', ni ')}. Ta maison penche d'un seul côté.` })
+          texte: `${n} collègues dans la zone ${p.nom}${n >= MAX_PAR_ZONE ? ' (elle est pleine)' : ''}, et personne dans la zone ${vides.map(v => v.nom).join(', ni ')}. Tout le travail se fait d'un seul côté.` })
       }
     }
   }

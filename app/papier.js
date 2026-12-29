@@ -23,12 +23,12 @@
 
   // Les icônes : un trait rond, toujours le même. (chemins SVG, 24 × 24)
   const ICONES = {
-    maison: 'M4 11.5 12 5l8 6.5M6.5 10v9h11v-9M10.5 19v-4.5h3V19', plume: 'M5 19c1-7 5-12.500 14-14-1 7-4.500 11.500-11 12M5 19l6.500-7.500',
+    bureau: 'M4 20V6.5h9V20M13 10.5h7V20M3 20h18M7 10h3M7 13.5h3M7 17h3M16 14h1.5M16 17h1.5', embaucher: 'M6 8.500h8.500v6.500H6zM8 15v3M12.500 15v3M8.800 11v1M11.800 11v1M18 6.500v5M15.500 9h5', plume: 'M5 19c1-7 5-12.500 14-14-1 7-4.500 11.500-11 12M5 19l6.500-7.500',
     lettre: 'M4.500 7h15v10.500h-15zM5 7.500l7 5.500 7-5.500', etagere: 'M4 10h16M4 19h16M6.500 10V5h3v5M12.500 10V6.500h2.500V10M9 19v-5h2.500v5M15.500 19a2 2 0 1 1 .01 0',
-    meche: 'M6.500 19.500c-1.200-5 1-9 5.500-9s6.700 4 5.500 9zM12 10.500V9M12 8c-1.500-1-1.300-2.700 0-4.500 1.300 1.800 1.500 3.500 0 4.500M10 15v.6M14 15v.6',
-    flamme: 'M12 3.500c.5 3.500 5 5.500 5 10a5 5 0 0 1-10 0c0-2 1-3 1.800-4 .4 1.200 1 1.700 1.700 2 .2-3 .3-5 1.500-8z', plus: 'M12 5.500v13M5.500 12h13',
+    clawd: 'M5.5 7.5h13v8h-13zM3.5 10.5h2M18.5 10.5h2M7.5 15.5v3M10.5 15.5v3M13.5 15.5v3M16.5 15.5v3M9.3 10.3v1.8M14.7 10.3v1.8',
+    allumer: 'M12 4v7.5M7.6 7a7 7 0 1 0 8.8 0', plus: 'M12 5.500v13M5.500 12h13',
     fermer: 'M6.500 6.500l11 11M17.500 6.500l-11 11', retour: 'M14.500 5.500 8 12l6.500 6.500', son: 'M5 10v4h3l4 3.500v-11L8 10zM15 9.500a3.500 3.500 0 0 1 0 5M17.500 7a7 7 0 0 1 0 10', muet: 'M5 10v4h3l4 3.500v-11L8 10zM15.500 10l4 4M19.500 10l-4 4',
-    reglages: 'M5 8h8M17 8h2M5 16h2M11 16h8M15 5.800v4.400M9 13.800v4.400', buche: 'M4 12a3 3.500 0 0 1 3-3.500h10a3 3.500 0 0 1 0 7H7A3 3.500 0 0 1 4 12zM17 8.500a3 3.500 0 0 0 0 7M17 11.200v1.600',
+    reglages: 'M5 8h8M17 8h2M5 16h2M11 16h8M15 5.800v4.400M9 13.800v4.400', tasse: 'M5 9h11v5.500a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 10.500h1.500a2.200 2.200 0 0 1 0 4.500H16M8.500 3.800v2M12.500 3.800v2',
     trombone: 'M17.500 11 11 17.500a3.500 3.500 0 0 1-5-5l7-7a2.400 2.400 0 0 1 3.500 3.500l-6.700 6.700a1.200 1.200 0 0 1-1.700-1.700L14 8', dossier: 'M4 7.500h5.500l2 2H20v8.500H4z', fichier: 'M7 4.500h7l3.500 3.500v11.500H7zM14 4.500V8h3.500',
     fiche: 'M5.500 5h13v14h-13zM8.500 9h7M8.500 12h7M8.500 15h4', arret: 'M7.500 7.500h9v9h-9z', copier: 'M9 9h9.500v10H9zM6 15V5h9', bien: 'M5.500 12.500 10 17l8.500-9.500', revoir: 'M5 12a7 7 0 1 0 2.300-5.200M5 5v3.500h3.500',
     repondre: 'M10 7 5 12l5 5M5.500 12H15a4 4 0 0 1 4 4v1.500', balance: 'M12 5v14M8 19h8M5 8l14-1M5 8l-2 5h4zM19 7l-2 5h4z', cherche: 'M10.500 16a5.500 5.500 0 1 0 0-11 5.500 5.500 0 0 0 0 11zM14.800 14.800 19 19', suite: 'M9.500 5.500 16 12l-6.500 6.500', cadenas: 'M6.500 11h11v8h-11zM9 11V8.500a3 3 0 0 1 6 0V11',
@@ -68,7 +68,7 @@
     return t
   }
 
-  // ---- Le texte d'un Lumignon : un petit markdown, sans jamais créer de HTML ----
+  // ---- Le texte d'un collègue : un petit markdown, sans jamais créer de HTML ----
   function enLigne(cible, t, surLien) {
     const re = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(\*[^*\s][^*\n]*\*)|\[([^\]\n]+)\]\((https:\/\/[^\s)]+)\)|(https:\/\/[^\s<>)\]]+)/g
     let i = 0, m
@@ -116,7 +116,7 @@
 
   // ---- Les nombres, dits simplement ----
   const nombre = (n, d = 0) => (Number(n) || 0).toLocaleString('fr-FR', { maximumFractionDigits: d })
-  const buches = jetons => { const b = window.Jeu.buches(jetons); const n = b > 0 && b < 0.1 ? 'moins de 0,1' : nombre(b, b < 10 ? 1 : 0); return `${n} bûche${b >= 2 ? 's' : ''}` }
+  const tasses = jetons => { const b = window.Jeu.tasses(jetons); const n = b > 0 && b < 0.1 ? 'moins de 0,1' : nombre(b, b < 10 ? 1 : 0); return `${n} tasse${b >= 2 ? 's' : ''}` }
   const dollars = c => c > 0 && c < 0.01 ? 'moins de 0,01 $' : `${(Number(c) || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`
   const duree = ms => { const s = Math.round((ms || 0) / 1000); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')}` }
   function quand(iso) {
@@ -126,5 +126,5 @@
     return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })
   }
 
-  window.Papier = { $, el, icone, bouton, rond, choix, champ, texte, mettreEnPage, nombre, buches, dollars, duree, quand }
+  window.Papier = { $, el, icone, bouton, rond, choix, champ, texte, mettreEnPage, nombre, tasses, dollars, duree, quand }
 })()

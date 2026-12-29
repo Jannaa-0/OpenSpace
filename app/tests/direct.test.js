@@ -1,4 +1,4 @@
-// Tests du travail en direct, de l'arrêt, des suites, et des pièces. Lancer : node --test (dans app/)
+// Tests du travail en direct, de l'arrêt, des suites, et des zones. Lancer : node --test (dans app/)
 'use strict'
 const test = require('node:test')
 const assert = require('node:assert/strict')
@@ -65,7 +65,7 @@ test('le carnet abîmé revient à la version d\'avant', () => {
   assert.equal(T.lireCarnet(d).taches.length, 1)
 })
 
-test('une pièce pousse, puis se ferme sans perdre son dossier', () => {
+test('une zone s\'installe, puis se ferme sans perdre son dossier', () => {
   const d = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'openspace-pieces-')), 'OpenSpace')
   A.creer(d, { prenom: 'Sam', chantiers: ['etudes'], descriptions: {} }, '2026-12-29')
   const r = A.ajouterPiece(d, 'Voyage', 'Je prépare un voyage au Japon')

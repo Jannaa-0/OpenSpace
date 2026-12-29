@@ -1,17 +1,17 @@
 // OpenSpace 3 — la boîte à outils du décor : formes rondes, matières douces,
-// papiers peints dessinés. Tout est calculé : aucune image à télécharger.
+// murs dessinés. Tout est calculé : aucune image à télécharger.
 ;(function () {
   'use strict'
   const T = window.THREE
   const couleur = hex => new T.Color(hex).convertSRGBToLinear()
 
   // ---- une lampe par pièce, au prix d'une seule ----
-  // Chaque point du décor n'est éclairé que par la lampe de SA pièce : la carte
-  // graphique calcule une lampe, que la maison ait deux pièces ou douze. Et la
-  // lumière ne traverse pas les murs. (La lampe est la première PointLight.)
+  // Chaque point du décor n'est éclairé que par la lampe de SA zone : la carte
+  // graphique calcule une lampe, que l'open space ait deux zones ou douze. Et la
+  // lumière ne traverse pas les planchers. (La lampe est la première PointLight.)
   const pieces = { value: [new T.Vector4(), new T.Vector4()] } // étages par colonne, de -3 à 4
   const calage = { value: new T.Vector4(5.56, 3.28, 0.34, 2.25) } // pas x, pas y, hauteur du sol, bord devant
-  const place = { value: new T.Vector3(0.3, 2.25, 0.75) }
+  const place = { value: new T.Vector3(0, 2.2, 1.75) }
   function eclairer(m) {
     m.onBeforeCompile = s => {
       s.uniforms.uEtages = pieces; s.uniforms.uCalage = calage; s.uniforms.uPlace = place
@@ -131,28 +131,17 @@
     return m
   }
 
-  /** Le papier peint : un motif discret, un peu plus sombre en haut et sur les bords. */
-  const papierPeint = (a, l, h) => garderTexture('mur' + a.mur + a.dessin + l, () => toile(Math.round(l * 170), Math.round(h * 170), (x, L, H) => {
+  /** Le mur du fond d'une zone : une peinture unie, et une finition discrète. */
+  const mural = (a, l, h) => garderTexture('mur' + a.mur + a.dessin + l, () => toile(Math.round(l * 170), Math.round(h * 170), (x, L, H) => {
     x.fillStyle = a.mur; x.fillRect(0, 0, L, H)
-    x.fillStyle = x.strokeStyle = a.motif; x.lineCap = 'round'
-    const pas = 62
-    if (a.dessin === 'rayures') for (let i = 0; i < L; i += pas) x.fillRect(i, 0, pas / 2.6, H)
-    else if (a.dessin === 'planches') { x.lineWidth = 3; for (let i = 0; i < L; i += pas * 1.1) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, H); x.stroke() } }
-    else for (let j = 0, r = 0; j < H + pas; j += pas * 0.8, r++) for (let i = (r % 2) * pas / 2; i < L + pas; i += pas) {
-      x.save(); x.translate(i, j); x.beginPath()
-      if (a.dessin === 'pois') { x.arc(0, 0, 4.5, 0, 7); x.fill() }
-      else if (a.dessin === 'etoiles') { const s = (i * 7 + j * 3) % 3 ? 2.2 : 4.4; for (let k = 0; k < 8; k++) { const q = k % 2 ? s * 0.45 : s * 1.6, t = k * Math.PI / 4; x.lineTo(Math.cos(t) * q, Math.sin(t) * q) } x.closePath(); x.fill() }
-      else if (a.dessin === 'vagues') { x.lineWidth = 3; x.arc(0, 0, 13, Math.PI * 1.1, Math.PI * 1.9); x.stroke() }
-      else { x.rotate(r % 2 ? 0.6 : -0.6); x.ellipse(0, 0, 4, 11, 0, 0, 7); x.fill() }
-      x.restore()
-    }
+    x.fillStyle = x.strokeStyle = a.motif
+    if (a.dessin === 'bicolore') { x.fillRect(0, H * 0.66, L, H * 0.34); x.fillStyle = 'rgba(255,248,232,.5)'; x.fillRect(0, H * 0.66 - 3, L, 5) }
+    else if (a.dessin === 'tasseaux') for (let i = 0; i < L; i += 26) { x.fillRect(i, 0, 9, H); x.fillStyle = 'rgba(20,16,40,.16)'; x.fillRect(i + 9, 0, 3, H); x.fillStyle = a.motif }
+    else if (a.dessin === 'panneaux') { x.lineWidth = 3; const n = 6; for (let i = 0; i <= n; i++) { x.globalAlpha = 0.75; x.beginPath(); x.moveTo(i * L / n, 0); x.lineTo(i * L / n, H); x.stroke() } x.beginPath(); x.moveTo(0, H * 0.5); x.lineTo(L, H * 0.5); x.stroke(); x.globalAlpha = 1 }
+    else if (a.dessin === 'briques') { x.lineWidth = 3; const p = 27; for (let j = 0, r = 0; j < H; j += p, r++) { x.beginPath(); x.moveTo(0, j); x.lineTo(L, j); x.stroke(); for (let i = (r % 2) * 34; i < L; i += 68) { x.beginPath(); x.moveTo(i, j); x.lineTo(i, j + p); x.stroke() } } }
     const g = x.createLinearGradient(0, 0, 0, H)
-    g.addColorStop(0, 'rgba(60,30,40,.26)'); g.addColorStop(0.35, 'rgba(60,30,40,0)'); g.addColorStop(1, 'rgba(60,30,40,.12)')
+    g.addColorStop(0, 'rgba(50,30,45,.2)'); g.addColorStop(0.3, 'rgba(50,30,45,0)'); g.addColorStop(1, 'rgba(50,30,45,.1)')
     x.fillStyle = g; x.fillRect(0, 0, L, H)
-    for (const [de, vers] of [[0, 90], [L, L - 90]]) {
-      const b = x.createLinearGradient(de, 0, vers, 0); b.addColorStop(0, 'rgba(60,30,40,.2)'); b.addColorStop(1, 'rgba(60,30,40,0)')
-      x.fillStyle = b; x.fillRect(0, 0, L, H)
-    }
   }))
   const parquet = hex => garderTexture('sol' + hex, () => toile(512, 384, (x, L, H) => {
     x.fillStyle = hex; x.fillRect(0, 0, L, H)
@@ -227,5 +216,5 @@
     }
   }
 
-  window.Outils = { souder, eclairer, allumerPieces, couleur, matiere, garder, geoBoite, geoTour, geoBoule, geoCyl, geoTore, maille, boite, cyl, boule, groupe, toile, garderTexture, halo, lueur, ombrePied, papierPeint, parquet, jeter, hasard, melange, douceur, rebond }
+  window.Outils = { souder, eclairer, allumerPieces, couleur, matiere, garder, geoBoite, geoTour, geoBoule, geoCyl, geoTore, maille, boite, cyl, boule, groupe, toile, garderTexture, halo, lueur, ombrePied, mural, parquet, jeter, hasard, melange, douceur, rebond }
 })()

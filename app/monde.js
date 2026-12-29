@@ -1,5 +1,5 @@
-// OpenSpace 3 — le monde : une maison de poupée sur une colline, vue en coupe.
-// Chaque chantier est une pièce, et la maison pousse avec eux. Le ciel suit la
+// OpenSpace 3 — le monde : un open space sur une colline, vu en coupe.
+// Chaque chantier est une zone, et l'immeuble pousse avec eux. Le ciel suit la
 // vraie heure, et le temps qu'il fait suit la vraie saison.
 ;(function () {
   'use strict'
@@ -8,7 +8,7 @@
   const { L, H, P } = M
   const PAS_X = L + 0.16, PAS_Y = H + 0.18
 
-  // L'ordre dans lequel la maison pousse : [colonne, étage]. Jamais de trou.
+  // L'ordre dans lequel l'open space pousse : [colonne, étage]. Jamais de trou.
   const PLANS = [[1, 0], [0, 1], [1, 1], [-1, 0], [2, 0], [-1, 1], [2, 1], [0, 2], [1, 2], [-1, 2], [2, 2], [0, 3]]
   const POSTES = [[0.15, -0.55], [1.55, -0.55], [-1.15, -0.55], [-1.75, 0.75], [1.8, 0.85]]
   const MAX_POSTES = POSTES.length
@@ -17,7 +17,7 @@
   let hote = null
   const lumieres = {}
   const pieces = new Map()     // clé → { g, x, y, cle, signature, naissance, lampe }
-  const lumignons = new Map()  // id → { l, zone, poste, x, z, but, ... }
+  const collegues = new Map()  // id → { l, zone, poste, x, z, but, ... }
   const etat = { souvenirs: [], reste: 6, courrier: 0, eteinte: false, heure: null, saison: null, calme: false, cachee: false }
   const refs = {}
   const suites = { clic: null, survol: null, image: null }
@@ -115,6 +115,9 @@
     for (const [i, x, y, z, r, a] of [[0, -20, -14, -46, 19, 0.75], [0, 19, -15, -48, 21, 0.7], [1, -4, -16.5, -38, 18, 0.8], [1, 26, -14, -36, 15, 0.8], [2, -23, -13, -29, 13, 0.8], [2, 15, -14.4, -28, 13, 0.75]]) {
       const c = new T.Mesh(geoBoule(1, 48), matLoin[i]); c.scale.set(r * 1.25, r * a, r * 0.4); c.position.set(x, y, z); exterieur.add(c)
     }
+    // la ville, tout au loin : quelques silhouettes entre deux collines
+    const ville = hasard('ville')
+    for (let i = 0; i < 13; i++) { const x = -15 + i * 2.5 + ville() * 0.9, h = 3.4 + ville() * 5.2 * (1 - Math.abs(i - 6) / 11); const t = new T.Mesh(geoBoite(1.5 + ville() * 0.9, h, 0.6, 0.06), matLoin[0]); t.position.set(x, -0.6 + h / 2, -44); exterieur.add(t) }
     const r = hasard('etoiles'), pos = []
     for (let i = 0; i < 240; i++) pos.push((r() - 0.5) * 92, 3 + r() * 34, -44 - r() * 6)
     const ge = new T.BufferGeometry(); ge.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
@@ -122,7 +125,7 @@
     refs.astre = new T.Mesh(geoBoule(1.25, 32), new T.MeshBasicMaterial({ toneMapped: false })); exterieur.add(refs.astre)
     refs.haloAstre = lueur('#ffe9bd', 11, 0.3, exterieur)
 
-    // les abords dépendent de la largeur de la maison
+    // les abords dépendent de la largeur de l'immeuble
     const { x0, x1 } = etendue()
     const hz = hasard('foret')
     const fete = (() => { const d = new Date(); return (d.getMonth() === 11) || (d.getMonth() === 0 && d.getDate() < 7) })() && hiver
@@ -142,7 +145,17 @@
     cyl(0.045, 0.06, 1.45, '#454452', 0, 0, 0, l); boite(0.26, 0.32, 0.26, '#ffe2a0', 0, 1.45, 0, l, 0.06, { lueur: 1.1 }).castShadow = false
     boite(0.34, 0.06, 0.34, '#454452', 0, 1.41, 0, l, 0.02); maille(geoTour([[0, 0.17], [0.09, 0.12], [0.24, 0]]), matiere('#454452', { double: true }), 0, 1.76, 0, l)
     refs.lanterne = lueur('#ffc270', 3, 0.35, l, 0, 1.6, 0.1)
-    // la lumière de la maison sur la neige
+    // deux vélos au râtelier : certains sont venus tôt
+    const vx = x1 + 2.6, vz = 3.1, v = groupe(vx, solY(vx, vz), vz, exterieur); v.rotation.y = -0.35
+    boite(1.5, 0.05, 0.05, M.ACIER, 0, 0.34, -0.12, v, 0.02); for (const x of [-0.7, 0.7]) boite(0.05, 0.36, 0.05, M.ACIER, x, 0, -0.12, v, 0.02)
+    ;['#c96a50', '#4c9490'].forEach((c, i) => {
+      const b = groupe(-0.3 + i * 0.6, 0.24, 0.1, v); b.rotation.y = Math.PI / 2 + 0.12
+      for (const x of [-0.31, 0.31]) maille(geoTore(0.215, 0.022), matiere('#33343d'), x, 0, 0, b)
+      const barre = (x0, y0, x1, y1, e = 0.026) => { const l = Math.hypot(x1 - x0, y1 - y0), q = maille(geoCyl(e, e, 1, 10), matiere(c, { rugueux: 0.5 }), (x0 + x1) / 2, (y0 + y1) / 2, 0, b); q.scale.y = l; q.rotation.z = Math.atan2(x0 - x1, y1 - y0) }
+      barre(-0.31, 0, -0.12, 0.34); barre(-0.12, 0.34, 0.2, 0.36); barre(-0.02, 0, 0.2, 0.36); barre(-0.31, 0, -0.02, 0); barre(-0.02, 0, -0.14, 0.42); barre(0.31, 0, 0.18, 0.46)
+      boite(0.2, 0.05, 0.1, '#33343d', -0.15, 0.42, 0, b, 0.02); boite(0.03, 0.03, 0.3, '#33343d', 0.17, 0.46, 0, b, 0.012)
+    })
+    // la lumière des bureaux sur le sol
     refs.nappe = new T.Mesh(O.garder('plan1', () => new T.PlaneGeometry(1, 1)), new T.MeshBasicMaterial({ map: O.halo(), color: couleur('#ffb060'), transparent: true, opacity: 0.2, blending: T.AdditiveBlending, depthWrite: false }))
     refs.nappe.rotation.x = -Math.PI / 2; refs.nappe.position.set((x0 + x1) / 2, 0.03, 2.7); refs.nappe.scale.set((x1 - x0) * 1.7, 6, 1); exterieur.add(refs.nappe)
     refs.drapeau.rotation.x = etat.courrier ? 0 : 1.35
@@ -152,7 +165,7 @@
     peindreCiel()
   }
 
-  /** Neige, pétales, lucioles ou feuilles : le temps qu'il fait. Jamais DANS la maison. */
+  /** Neige, pétales, lucioles ou feuilles : le temps qu'il fait. Jamais à l'intérieur. */
   function faireNeige() {
     if (neige) { scene.remove(neige); neige.geometry.dispose(); neige.material.dispose() }
     const s = saison(), n = etat.calme ? 0 : { hiver: 420, printemps: 60, ete: 46, automne: 70 }[s]
@@ -164,7 +177,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  //  La maison
+  //  L'immeuble
   // ---------------------------------------------------------------------------
   const zones = [] // ce qu'on peut toucher
   function zone(parent, type, id, l, h, p, x, y, z) {
@@ -180,95 +193,118 @@
     return { x0: x0 * PAS_X - PAS_X / 2, x1: x1 * PAS_X + PAS_X / 2, haut: (haut + 1) * PAS_Y }
   }
 
+  const DALLE = '#e6dccb'
   function construirePiece(cle, x, y, a, contenu) {
     const g = groupe(x * PAS_X, y * PAS_Y, 0, monde)
     const plan = O.garder('plan1', () => new T.PlaneGeometry(1, 1))
-    boite(PAS_X, 0.18, P + 0.12, '#8a5e47', 0, -0.18, 0, g, 0.03)
-    const sol = new T.Mesh(plan, O.eclairer(new T.MeshStandardMaterial({ map: O.parquet(a.bois), roughness: 0.75 }))); sol.rotation.x = -Math.PI / 2; sol.scale.set(L, P, 1); sol.position.y = 0.004; sol.receiveShadow = true; g.add(sol)
-    const mur = (l, px, pz, ry) => {
-      const m = new T.Mesh(plan, O.eclairer(new T.MeshStandardMaterial({ map: O.papierPeint(a, l, H), roughness: 0.95 })))
-      m.scale.set(l, H, 1); m.position.set(px, H / 2, pz); m.rotation.y = ry; m.receiveShadow = true; g.add(m)
-    }
-    mur(L, 0, -P / 2 + 0.03, 0); mur(P, -L / 2, 0, Math.PI / 2); mur(P, L / 2, 0, -Math.PI / 2)
-    // la plinthe et la moulure, sur les trois murs
-    for (const [h, y0, e] of [[0.16, 0, 0.05], [0.07, H - 0.1, 0.06]]) {
-      boite(L, h, e, '#fbeedb', 0, y0, -P / 2 + 0.05, g, 0.012)
-      for (const s of [-1, 1]) boite(e, h, P - 0.12, '#fbeedb', s * (L / 2 - 0.02), y0, -0.06, g, 0.012)
-    }
-    const plafond = new T.Mesh(plan, matiere('#e9d3b4')); plafond.rotation.x = Math.PI / 2; plafond.scale.set(L, P, 1); plafond.position.y = H - 0.002; g.add(plafond)
+    boite(PAS_X + 0.01, 0.18, P + 0.12, DALLE, 0, -0.18, 0, g, 0.015)
+    // le même parquet partout : c'est un seul grand espace
+    const sol = new T.Mesh(plan, O.eclairer(new T.MeshStandardMaterial({ map: O.parquet('#c39a6c'), roughness: 0.75 }))); sol.rotation.x = -Math.PI / 2; sol.scale.set(PAS_X, P, 1); sol.position.y = 0.004; sol.receiveShadow = true; g.add(sol)
+    const mur = new T.Mesh(plan, O.eclairer(new T.MeshStandardMaterial({ map: O.mural(a, L, H), roughness: 0.95 })))
+    mur.scale.set(PAS_X, H, 1); mur.position.set(0, H / 2, -P / 2 + 0.03); mur.receiveShadow = true; g.add(mur)
+    boite(PAS_X, 0.1, 0.05, '#f6eddd', 0, 0, -P / 2 + 0.05, g, 0.01)
+    // le plafond, et sa gaine d'aération apparente
+    const plafond = new T.Mesh(plan, matiere('#e9dfd0')); plafond.rotation.x = Math.PI / 2; plafond.scale.set(PAS_X, P, 1); plafond.position.y = H - 0.002; g.add(plafond)
+    const gaine = maille(geoCyl(0.11, 0.11, 1, 18), matiere('#cfc8c0', { rugueux: 0.5 }), 0, H - 0.17, -1.35, g); gaine.rotation.z = Math.PI / 2; gaine.scale.y = PAS_X
+    for (const d of [-0.33, 0.33]) { const c = maille(geoTore(0.112, 0.014), matiere('#b7b0aa'), d * PAS_X, H - 0.17, -1.35, g); c.rotation.y = Math.PI / 2 }
     contenu(g)
-    if (cle === 'foyer') for (const x of [refs.stere, refs.vapeur, refs.radio, ...refs.flammes]) x.userData.vivant = true
+    if (cle === 'foyer') for (const x of [refs.stere, refs.vapeur, refs.radio]) x.userData.vivant = true
     O.souder(g)
-    zone(g, 'piece', cle, L, H, 0.1, 0, H / 2, -P / 2)
+    zone(g, 'piece', cle, PAS_X, H, 0.1, 0, H / 2, -P / 2)
     return { g }
   }
 
-  /** Les murs extérieurs et les toits : refaits dès que la maison change de forme. */
+  /** L'enseigne, sur le toit : lisible le jour, allumée la nuit. */
+  function enseigne(parent, x, y, z) {
+    const g = groupe(x, y, z, parent), l = 3.3, h = 0.82
+    for (const s of [-0.36, 0, 0.36]) { boite(0.05, 0.6, 0.05, M.ACIER, s * l, 0, -0.03, g, 0.014); const j = boite(0.04, 0.8, 0.04, M.ACIER, s * l, 0, -0.4, g, 0.014); j.rotation.x = 0.5 }
+    boite(l, h, 0.1, '#33405a', 0, 0.3, 0, g, 0.05); boite(l - 0.12, h - 0.12, 0.1, '#3d4c69', 0, 0.36, 0.012, g, 0.04)
+    const t = new T.Mesh(O.garder('plan1', () => new T.PlaneGeometry(1, 1)), new T.MeshBasicMaterial({ transparent: true, toneMapped: false, depthWrite: false, map: O.toile(1024, 254, (c, L, HH) => {
+      c.font = '600 168px "Sitka Text", "Palatino Linotype", Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffffff'; c.fillText('OpenSpace', L / 2, HH / 2 + 2)
+    }) })); t.scale.set(l, h, 1); t.position.set(0, 0.3 + h / 2, 0.068); t.renderOrder = 3; g.add(t); refs.enseigne = t.material; t.userData.vivant = true
+    refs.haloEnseigne = lueur('#ffc987', 1, 0.2, g, 0, 0.72, 0.1); refs.haloEnseigne.scale.set(l * 1.4, 2.1, 1)
+  }
+
+  /** L'enveloppe de l'immeuble et son toit-terrasse : refaits dès qu'il change de forme. */
   function construireToits() {
     if (toits) jeter(toits)
     toits = groupe(0, 0, 0, monde)
     const pris = new Map() // colonne → nombre d'étages
     for (const p of pieces.values()) pris.set(p.x, Math.max(pris.get(p.x) || 0, p.y + 1))
     O.allumerPieces(Object.fromEntries(pris))
-    const hiver = saison() === 'hiver', TUILE = '#4f6f7e', CREPI = '#f1e2cb'
-    const prof = P + 0.16, demi = prof / 2 + 0.42, haut = 1.72, pente = Math.atan2(haut, demi), long = Math.hypot(haut, demi)
+    const hiver = saison() === 'hiver', FACADE = '#efe5d5', neigeux = matiere('#f7f9ff', { lueur: 0.05 }), prof = P + 0.16
+    const verre = matiere('#c4dbe2', { opacite: 0.2, rugueux: 0.2 }), etages = Math.max(...pris.values())
+    // l'enseigne : au milieu du plus haut toit, devant la guirlande
+    const cime = Math.min(...[...pris].filter(([, n]) => n === etages).map(([x]) => x)); let bout = cime; while (pris.get(bout + 1) === etages) bout++
+    const xEnseigne = (cime + bout) / 2 * PAS_X
     for (const [x, n] of pris) {
       const cx = x * PAS_X, base = n * PAS_Y - 0.18
-      boite(PAS_X + 0.02, 0.2, prof, '#8a5e47', cx, base, 0, toits, 0.03)
-      boite(PAS_X, base, 0.12, CREPI, cx, 0, -P / 2 - 0.04, toits, 0.02)
-      if (x !== 9) boite(PAS_X + 0.16, 0.36, P + 0.34, '#a59a96', cx, -0.52, 0, toits, 0.07)
+      boite(PAS_X, base, 0.12, FACADE, cx, 0, -P / 2 - 0.04, toits, 0.015)
+      boite(PAS_X + 0.16, 0.36, P + 0.34, '#a8a09c', cx, -0.52, 0, toits, 0.05)
       for (const s of [-1, 1]) {
-        const v = pris.get(x + s) || 0
-        if (v < n) {
-          const h = (n - v) * PAS_Y, y0 = v * PAS_Y - 0.18
-          boite(0.12, h, prof, CREPI, cx + s * (PAS_X / 2 + 0.03), y0, 0, toits, 0.03)
-          boite(0.17, h, 0.16, '#8a5e47', cx + s * (PAS_X / 2 + 0.03), y0, P / 2 + 0.02, toits, 0.04)
-          // le pignon
-          const f = new T.Shape(); f.moveTo(-prof / 2, 0); f.lineTo(prof / 2, 0); f.lineTo(0, haut * prof / 2 / demi); f.closePath()
-          const m = maille(new T.ExtrudeGeometry(f, { depth: 0.12, bevelEnabled: false }), matiere(CREPI), cx + s * (PAS_X / 2 + 0.03) - 0.06, base + 0.18, 0, toits); m.rotation.y = Math.PI / 2
+        const v = pris.get(x + s) || 0, bx = cx + s * PAS_X / 2
+        // au bout du plateau : une façade vitrée
+        for (let e = v; e < n; e++) {
+          const y = e * PAS_Y, px = bx + s * 0.03
+          const vi = maille(O.garder('plan1', () => new T.PlaneGeometry(1, 1)), verre, px, y + H / 2, 0, toits, false); vi.rotation.y = Math.PI / 2; vi.scale.set(P, H, 1); vi.receiveShadow = false; vi.renderOrder = 4
+          const vj = maille(O.garder('plan1', () => new T.PlaneGeometry(1, 1)), verre, px, y + H / 2, 0, toits, false); vj.rotation.y = -Math.PI / 2; vj.scale.set(P, H, 1); vj.receiveShadow = false; vj.renderOrder = 4
+          for (let i = 0; i <= 4; i++) boite(0.07, H + 0.02, 0.06, M.ACIER, px, y, -P / 2 + 0.02 + i * (P - 0.02) / 4, toits, 0.015)
+          boite(0.06, 0.05, P, M.ACIER, px, y + H * 0.7, 0, toits, 0.012); boite(0.08, 0.1, P, M.ACIER, px, y, 0, toits, 0.015)
         }
-        if (n > v || s < 0) { /* un poteau par séparation */ boite(0.17, Math.min(n, v || n) * PAS_Y, 0.14, '#8a5e47', cx + s * PAS_X / 2, -0.18, P / 2 + 0.03, toits, 0.04) }
+        // entre deux zones : un poteau, et un bac de plantes au lieu d'un mur
+        if (s > 0) for (let e = 0; e < Math.min(n, v); e++) {
+          cyl(0.1, 0.1, H, '#f3ead9', bx, e * PAS_Y, -0.75, toits)
+          boite(0.14, H, 0.06, '#f3ead9', bx, e * PAS_Y, -P / 2 + 0.05, toits, 0.015)
+          M.bacPlantes(toits, bx, e * PAS_Y, 0.15 + (e % 2) * 0.1, 1.35)
+        }
       }
-      // le toit : d'un seul tenant pour les colonnes voisines de même hauteur
+      // le toit : une terrasse, d'un seul tenant pour les colonnes voisines de même hauteur
       if ((pris.get(x - 1) || 0) !== n) {
         let fin = x; while ((pris.get(fin + 1) || 0) === n) fin++
-        const g = (pris.get(x - 1) || 0) < n ? 0.38 : 0, d = (pris.get(fin + 1) || 0) < n ? 0.38 : 0
-        const lt = (fin - x + 1) * PAS_X + g + d, ct = (x + fin) / 2 * PAS_X + (d - g) / 2
-        for (const s of [-1, 1]) {
-          const pan = groupe(ct, base + 0.18 + haut / 2 - 0.02, s * demi / 2, toits); pan.rotation.x = s * pente
-          boite(lt, 0.16, long + 0.1, TUILE, 0, 0, 0, pan, 0.05)
-          for (let i = 0; i < 6; i++) boite(lt + 0.01, 0.09, 0.4, i % 2 ? '#577a89' : '#4a6876', 0, 0.12, -long / 2 + 0.22 + i * (long - 0.36) / 5, pan, 0.045)
-          if (hiver) {
-            boite(lt + 0.05, 0.16, long * 0.8, matiere('#f7f9ff', { lueur: 0.05 }), 0, 0.18, -s * long * 0.11, pan, 0.08)
-            const nb = Math.round(lt * 1.15)
-            for (let i = 0; i < nb; i++) { const b = boule(0.24, '#f7f9ff', -lt / 2 + 0.35 + i * (lt - 0.7) / (nb - 1), 0.24, s * (long * 0.29 + Math.sin(i * 2.1 + x) * 0.09), pan, { lueur: 0.05 }); b.scale.set(2.1, 0.36, 1) }
-          }
+        const g = (pris.get(x - 1) || 0) < n ? 0.14 : 0, d = (pris.get(fin + 1) || 0) < n ? 0.14 : 0
+        const lt = (fin - x + 1) * PAS_X + g + d, ct = (x + fin) / 2 * PAS_X + (d - g) / 2, haut = base + 0.24
+        boite(lt, 0.26, prof + 0.12, DALLE, ct, base - 0.02, 0, toits, 0.03)
+        for (const z of [-1, 1]) boite(lt, 0.3, 0.14, FACADE, ct, haut - 0.02, z * (prof / 2 - 0.02), toits, 0.03)
+        for (const s of [-1, 1]) if (s < 0 ? g : d) boite(0.14, 0.3, prof, FACADE, ct + s * (lt / 2 - 0.07), haut - 0.02, 0, toits, 0.03)
+        if (hiver) {
+          boite(lt - 0.26, 0.16, prof - 0.2, neigeux, ct, haut - 0.02, 0, toits, 0.06)
+          for (const z of [-1, 1]) boite(lt + 0.03, 0.1, 0.2, neigeux, ct, haut + 0.25, z * (prof / 2 - 0.02), toits, 0.05)
+          const nb = Math.round(lt * 0.9)
+          for (let i = 0; i < nb; i++) { const b = boule(0.24, '#f7f9ff', ct - lt / 2 + 0.4 + i * (lt - 0.8) / (nb - 1), haut + 0.29, prof / 2 + 0.03, toits, { lueur: 0.05 }); b.scale.set(1.5, 0.34 + (i % 3) * 0.07, 0.55) }
+        } else boite(lt - 0.26, 0.03, prof - 0.2, '#c7ab85', ct, haut - 0.01, 0, toits, 0.01)
+        // la guirlande, d'un bout à l'autre
+        const pas = Math.max(2, Math.round(lt / 2.7)), yp = haut + 1.35
+        for (let i = 0; i <= pas; i++) {
+          const px = ct - lt / 2 + 0.3 + i * (lt - 0.6) / pas; cyl(0.026, 0.03, 1.4, M.ACIER, px, haut, prof / 2 - 0.32, toits)
+          if (i < pas) { const lp = (lt - 0.6) / pas; for (let q = 1; q < 7; q++) { const k = q / 7; boule(0.05, '#ffdc97', px + k * lp, yp - Math.sin(k * Math.PI) * 0.3, prof / 2 - 0.32, toits, { lueur: 1.05 }).castShadow = false } for (let q = 0; q < 7; q++) { const f = k => [k * lp, -Math.sin(k * Math.PI) * 0.3 + 0.05], [ax, ay] = f(q / 7), [bx, by] = f((q + 1) / 7); const c = boite(Math.hypot(bx - ax, by - ay) + 0.01, 0.014, 0.014, M.ACIER, px + (ax + bx) / 2, yp + (ay + by) / 2 - 0.007, prof / 2 - 0.32, toits, 0.004); c.rotation.z = Math.atan2(by - ay, bx - ax) } }
         }
-        const f = maille(geoCyl(0.1, 0.1, 1, 14), matiere(hiver ? '#f7f9ff' : '#577a89'), ct, base + haut + 0.33, 0, toits); f.rotation.z = Math.PI / 2; f.scale.set(1.35, lt, 1.35)
+        if (x === cime) enseigne(toits, xEnseigne, haut + (hiver ? 0.12 : 0), prof / 2 - 0.12)
       }
-      // la lucarne, ronde et allumée
-      const lu = groupe(cx + (x === 0 ? 0.85 : 0), base + 0.98, demi * 0.5 + 0.72, toits)
-      const o = maille(geoCyl(0.46, 0.46, 1.1, 30), matiere(CREPI), 0, 0, -0.4, lu); o.rotation.x = Math.PI / 2
-      const v = maille(geoCyl(0.33, 0.33, 0.06, 30), matiere('#ffdc97', { lueur: 1.05 }), 0, 0, 0.14, lu, false); v.rotation.x = Math.PI / 2
-      maille(geoTore(0.37, 0.06), matiere('#8a5e47'), 0, 0, 0.17, lu); boite(0.04, 0.66, 0.04, '#8a5e47', 0, -0.33, 0.18, lu, 0.01); boite(0.66, 0.04, 0.04, '#8a5e47', 0, -0.02, 0.18, lu, 0.01)
-      const ch = maille(geoCyl(0.6, 0.6, 1.25, 30), matiere(hiver ? '#f7f9ff' : TUILE), 0, 0.13, -0.46, lu); ch.rotation.x = Math.PI / 2; ch.scale.set(1, 1, 0.93)
-      if (x === 0) { // la cheminée, au-dessus du poêle
-        const c = groupe(-1.75, base + 0.95, -0.95, toits)
-        boite(0.62, 1.85, 0.62, '#b9806a', 0, 0, 0, c, 0.05); boite(0.76, 0.16, 0.76, '#a06a58', 0, 1.75, 0, c, 0.05); cyl(0.17, 0.2, 0.26, '#c9795f', 0, 1.9, 0, c)
-        if (hiver) boite(0.74, 0.1, 0.74, '#f7f9ff', 0, 1.88, 0, c, 0.05)
+      // ce qu'il y a sur la terrasse
+      const yt = n * PAS_Y + 0.06 + (hiver ? 0.12 : 0), k = Math.abs(x) % 2
+      if (x === 0) { // la sortie d'air du coin café
+        const c = groupe(-1.75, yt, -1.3, toits); boite(0.7, 0.5, 0.6, '#cfc8c0', 0, 0, 0, c, 0.05); cyl(0.13, 0.13, 0.75, '#b7b0aa', 0, 0.45, 0, c); maille(geoTour([[0.05, 0.12], [0.2, 0.06], [0.22, 0]]), matiere('#b7b0aa', { double: true }), 0, 1.22, 0, c)
+        if (hiver) boite(0.68, 0.08, 0.58, neigeux, 0, 0.48, 0, c, 0.04)
         refs.fumee = [0, 1, 2, 3, 4, 5].map(i => { const s = new T.Sprite(new T.SpriteMaterial({ map: O.halo(), color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })); c.add(s); s.userData.k = i / 6; return s })
+      } else if (k) { // des panneaux solaires
+        for (let i = 0; i < 2; i++) { const q = groupe(cx + (x === 1 ? 0.1 + i * 1.3 : -1.0 + i * 1.75), yt + 0.1, -0.85, toits); q.rotation.x = 0.5; boite(x === 1 ? 1.2 : 1.5, 0.06, 1.0, '#33415f', 0, 0.2, 0, q, 0.015, { rugueux: 0.35 }); for (let j = -1; j < 2; j++) boite(0.02, 0.065, 1.0, '#8d9ab5', j * (x === 1 ? 0.3 : 0.375), 0.2, 0, q, 0.005); if (hiver) boite(x === 1 ? 1.14 : 1.44, 0.07, 0.34, neigeux, 0, 0.25, 0.32, q, 0.035) }
       }
+      if (!k && (n < etages || Math.abs(cx - 0.4 - xEnseigne) > 2.3)) { // une table, et un parasol
+        const t = groupe(cx - 0.4, yt, 0.45, toits); cyl(0.42, 0.42, 0.05, '#a5764d', 0, 0.46, 0, t); cyl(0.03, 0.03, hiver ? 1.5 : 1.7, '#a5764d', 0, 0, 0, t)
+        if (hiver) maille(geoTour([[0, 0.95], [0.05, 0.85], [0.13, 0.35], [0.07, 0]]), matiere('#c96a50'), 0, 0.72, 0, t); else maille(geoTour([[0, 0.34], [0.35, 0.24], [0.85, 0]]), matiere('#c96a50', { double: true }), 0, 1.4, 0, t)
+        for (const a of [0.5, 2.6, 4.4]) cyl(0.16, 0.14, 0.26, '#cfae84', Math.cos(a) * 0.72, 0, Math.sin(a) * 0.6, t)
+      }
+      { const b = groupe(cx + (x === 0 ? -1.5 : 1.9), yt - 0.02, 1.1, toits); b.rotation.y = Math.PI / 2; b.scale.setScalar(0.95); M.bacPlantes(b, 0, 0, 0, 1.3) }
     }
     O.souder(toits)
   }
 
-  function poserBuches() {
+  /** Les tasses qui restent aujourd'hui, sur l'étagère au-dessus de la machine. */
+  function poserTasses() {
     const g = refs.stere; if (!g) return
     while (g.children.length) g.remove(g.children[0])
-    ombrePied(1, 0.95, 0, 0, g, 0.42)
     const n = Math.max(0, Math.min(10, Math.round(etat.reste)))
-    let i = 0
-    for (let rang = 0; rang < 4 && i < n; rang++) for (let k = 0; k < 4 - rang && i < n; k++, i++) M.buche(g, -0.33 + rang * 0.11 + k * 0.215, 0.11 + rang * 0.185, 0, i)
+    for (let i = 0; i < n; i++) M.tasse(g, -0.48 + (i % 5) * 0.235, i < 5 ? 0.005 : 0.365, 0, ['#fbf3e4', '#d8a35c', '#718f88', '#c96a50', '#fbf3e4'][(i + (i > 4 ? 2 : 0)) % 5])
   }
   function poserSouvenirs(nouveau) {
     const e = refs.etagere; if (!e) return
@@ -282,8 +318,8 @@
   }
 
   /**
-   * Dessine la maison. d = { pieces:[{cle}], ambiances, souvenirs, reste, courrier }.
-   * Seules les pièces qui ont changé sont refaites ; les nouvelles poussent.
+   * Dessine l'open space. d = { pieces:[{cle}], ambiances, souvenirs, reste, courrier }.
+   * Seules les zones qui ont changé sont refaites ; les nouvelles poussent.
    */
   function definir(d) {
     const avant = [...pieces.values()].map(p => p.x + ',' + p.y).sort().join()
@@ -292,9 +328,9 @@
     if (typeof d.reste === 'number') etat.reste = d.reste
     if (typeof d.courrier === 'number') etat.courrier = d.courrier
     if (!pieces.has('foyer')) {
-      const p = construirePiece('foyer', 0, 0, { ...J.AMBIANCES.miel, mur: '#e9c594', motif: '#dfb67f' }, g => {
-        M.foyer(g, matCiel, refs)
-        zone(g, 'poele', '', 1.5, 2.2, 1.3, -1.75, 1.1, -0.9); zone(g, 'etagere', '', 2.1, 1.7, 0.5, 1.55, 1.85, -1.7)
+      const p = construirePiece('foyer', 0, 0, { ...J.AMBIANCES.miel, mur: '#ecdcc0', motif: '#dcc39b', dessin: 'panneaux' }, g => {
+        M.foyer(g, matCiel, matLoin[2], refs)
+        zone(g, 'cafe', '', 1.8, 2.3, 0.9, -1.72, 1.15, -1.3); zone(g, 'etagere', '', 2.1, 1.7, 0.5, 1.55, 1.85, -1.7)
       })
       for (let i = 0; i < 3; i++) refs.vapeur.add(new T.Sprite(new T.SpriteMaterial({ map: O.halo(), color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })))
       refs.radio.updateMatrixWorld(); zone(refs.radio, 'radio', '', 0.6, 0.5, 0.4, 0, 0.2, 0)
@@ -307,13 +343,13 @@
         const [x, y] = PLANS[i], a = (d.ambiances && d.ambiances[q.cle]) || J.AMBIANCE_DEPART[q.cle] || Object.keys(J.AMBIANCES)[(i * 2) % 6]
         const signature = [x, y, a].join(), la = pieces.get(q.cle)
         if (la && la.signature === signature) return
-        if (la) { for (const u of lumignons.values()) if (u.zone === q.cle) la.g.remove(u.l.g); jeter(la.g) }
-        const p = construirePiece(q.cle, x, y, J.AMBIANCES[a], g => M.piece(g, q.cle, J.AMBIANCES[a], matCiel))
+        if (la) { for (const u of collegues.values()) if (u.zone === q.cle) la.g.remove(u.l.g); jeter(la.g) }
+        const p = construirePiece(q.cle, x, y, J.AMBIANCES[a], g => M.piece(g, q.cle, J.AMBIANCES[a], matCiel, matLoin[2]))
         pieces.set(q.cle, { ...p, x, y, cle: q.cle, ambiance: a, signature, ne: la || premiere ? -9 : temps, bureaux: [] })
-        for (const u of lumignons.values()) if (u.zone === q.cle) p.g.add(u.l.g)
+        for (const u of collegues.values()) if (u.zone === q.cle) p.g.add(u.l.g)
       })
     }
-    poserBuches(); poserSouvenirs()
+    poserTasses(); poserSouvenirs()
     const apres = [...pieces.values()].map(p => p.x + ',' + p.y).sort().join()
     if (avant !== apres || premiere) { construireToits(); dehors() }
     meublerBureaux(); nettoyerZones(); peindreCiel()
@@ -323,7 +359,7 @@
   function meublerBureaux() {
     for (const p of pieces.values()) {
       if (p.cle === 'foyer') continue
-      const la = [...lumignons.values()].filter(u => u.zone === p.cle && u.poste < MAX_POSTES)
+      const la = [...collegues.values()].filter(u => u.zone === p.cle && u.poste < MAX_POSTES)
       const signature = la.map(u => u.poste).sort().join()
       if (p.sigBureaux === signature) continue
       p.sigBureaux = signature
@@ -339,29 +375,29 @@
   /** equipe = [{ id, zone, allure, travaille }] */
   function peupler(equipe) {
     const voulus = new Set(equipe.map(c => c.id))
-    for (const [id, u] of lumignons) if (!voulus.has(id)) { jeter(u.l.g); lumignons.delete(id) }
+    for (const [id, u] of collegues) if (!voulus.has(id)) { jeter(u.l.g); collegues.delete(id) }
     for (const c of equipe) {
       const p = pieces.get(c.zone); if (!p) continue
       const sig = c.allure.teinte + c.allure.accessoire
-      let u = lumignons.get(c.id)
-      if (u && u.sig !== sig) { const n = window.Lumignons.creer(c.allure); n.g.position.copy(u.l.g.position); n.g.rotation.copy(u.l.g.rotation); n.courrier(u.l.enveloppe.visible); n.travailler(u.mode === 'travail'); jeter(u.l.g); u.l = n; u.sig = sig; p.g.add(n.g); marquer(u); n.sauter() }
+      let u = collegues.get(c.id)
+      if (u && u.sig !== sig) { const n = window.Collegues.creer(c.allure); n.g.position.copy(u.l.g.position); n.g.rotation.copy(u.l.g.rotation); n.courrier(u.l.enveloppe.visible); n.travailler(u.mode === 'travail'); jeter(u.l.g); u.l = n; u.sig = sig; p.g.add(n.g); marquer(u); n.sauter() }
       if (!u) {
-        const pris = [...lumignons.values()].filter(v => v.zone === c.zone).map(v => v.poste)
+        const pris = [...collegues.values()].filter(v => v.zone === c.zone).map(v => v.poste)
         let poste = 0; while (pris.includes(poste)) poste++
         const r = hasard(c.id)
-        u = { id: c.id, zone: c.zone, poste, sig, l: window.Lumignons.creer(c.allure), x: [-0.95, 0.55, 1.5, -1.8, 2.1][poste % 5], z: 0.8 + r() * 0.6, mode: 'repos', attente: 4 + r() * 8, ne: etat.prete ? temps : -9 }
+        u = { id: c.id, zone: c.zone, poste, sig, l: window.Collegues.creer(c.allure), x: [-0.95, 0.55, 1.5, -1.8, 2.1][poste % 5], z: 0.8 + r() * 0.6, mode: 'repos', attente: 4 + r() * 8, ne: etat.prete ? temps : -9 }
         u.bx = u.x; u.bz = u.z; u.l.g.position.set(u.x, 0, u.z)
-        p.g.add(u.l.g); lumignons.set(c.id, u); marquer(u)
+        p.g.add(u.l.g); collegues.set(c.id, u); marquer(u)
       }
       if (c.travaille && u.mode !== 'travail') travailler(c.id, true)
     }
     meublerBureaux(); nettoyerZones()
     etat.prete = true
   }
-  function marquer(u) { u.l.cible.userData = { type: 'lumignon', id: u.id }; zones.push(u.l.cible) }
+  function marquer(u) { u.l.cible.userData = { type: 'collegue', id: u.id }; zones.push(u.l.cible) }
 
   function travailler(id, oui) {
-    const u = lumignons.get(id); if (!u) return
+    const u = collegues.get(id); if (!u) return
     u.mode = oui ? 'travail' : 'repos'
     if (oui) {
       u.l.courrier(false); u.l.etat.dort = false
@@ -371,11 +407,11 @@
       u.via = u.z > z ? [x - 0.86, z + 0.35, x - 0.8, z - 0.5] : null
     } else { u.l.travailler(false); u.via = null; const [x, z] = POSTES[Math.min(u.poste, MAX_POSTES - 1)]; u.via = [x - 0.8, z - 0.5, x - 0.86, z + 0.35]; u.bx = x * 0.7; u.bz = 1.15; u.attente = 5 }
   }
-  const courrier = (id, oui) => { const u = lumignons.get(id); if (u) { u.l.courrier(oui); if (oui) u.l.sauter() } }
+  const courrier = (id, oui) => { const u = collegues.get(id); if (u) { u.l.courrier(oui); if (oui) u.l.sauter() } }
 
   /** Un endroit où aller, à distance des autres habitants de la pièce. */
   function placeLibre(u) {
-    const autres = [...lumignons.values()].filter(v => v !== u && v.zone === u.zone)
+    const autres = [...collegues.values()].filter(v => v !== u && v.zone === u.zone)
     let mieux = [u.x, u.z], score = -1
     for (let i = 0; i < 8; i++) {
       const p = [-1.7 + Math.random() * 3.4, 0.65 + Math.random() * 0.95]
@@ -400,25 +436,25 @@
       tourner(g, u.face || 0, dt * 5)
       if (u.mode === 'travail') { if (!u.assis) { u.assis = true; u.l.travailler(true) } } else {
         u.attente -= dt
-        const h = heure(), tard = u !== guide && (h >= 23 || h < 6.5) && !u.l.enveloppe.visible && t > (u.reveil || 0)
-        if (u.l.etat.dort !== tard) { u.l.etat.dort = tard; u.l.etat.but = tard ? 0.04 : u === guide ? 0.62 : 0.2 }
+        const h = heure(), tard = u === guide ? etat.eteinte : (h >= 23 || h < 6.5) && !u.l.enveloppe.visible && (etat.eteinte || t > (u.reveil || 0))
+        if (u.l.etat.dort !== tard) { u.l.etat.dort = tard }
         if (u.attente < 0 && !tard && !u.l.enveloppe.visible && u.l !== (guide && guide.l)) { u.attente = 5 + Math.random() * 10; [u.bx, u.bz] = placeLibre(u); u.face = (Math.random() - 0.5) * 0.9 }
       }
     }
     if (u.mode !== 'travail') u.assis = false
     const ne = u.ne > 0 ? rebond((t - u.ne) / 1.1) : 1
-    u.y = melange(u.y || 0, u.assis ? 0.25 : 0, Math.min(1, dt * 7)); g.position.set(u.x, u.y, u.z)
+    u.y = melange(u.y || 0, u.assis ? 0.24 : 0, Math.min(1, dt * 7)); g.position.set(u.x, u.y, u.z)
     if (u.ne > 0) g.scale.setScalar(Math.max(0.001, ne))
     u.l.animer(t, dt)
     const p = pieces.get(u.zone), b = p && p.bureaux && p.bureaux.find(q => q.poste === u.poste)
-    if (b) b.halo.material.opacity = melange(b.halo.material.opacity, u.assis ? 0.75 : 0.16, Math.min(1, dt * 3))
+    if (b) b.halo.material.opacity = melange(b.halo.material.opacity, u.assis ? 0.34 : 0.03, Math.min(1, dt * 3))
   }
   function tourner(g, vers, k) { let d = vers - g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); g.rotation.y += d * Math.min(1, k) }
 
   function accueillirGuide() {
     if (guide) return
-    guide = { id: 'meche', l: window.Lumignons.creer({}, { guide: true }), x: -0.45, z: 0.35, bx: -0.45, bz: 0.35, mode: 'repos', attente: 1e9, face: 0.25, zone: 'foyer' }
-    guide.l.cible.userData = { type: 'guide', id: 'meche' }; zones.push(guide.l.cible)
+    guide = { id: 'clawd', l: window.Collegues.creer({}, { guide: true }), x: -0.35, z: 0.45, bx: -0.35, bz: 0.45, mode: 'repos', attente: 1e9, face: 0.25, zone: 'foyer' }
+    guide.l.cible.userData = { type: 'guide', id: 'clawd' }; zones.push(guide.l.cible)
     ;(pieces.get('foyer') ? pieces.get('foyer').g : scene).add(guide.l.g)
   }
 
@@ -427,18 +463,20 @@
   // ---------------------------------------------------------------------------
   const cam = { type: 'maison', cle: '', tx: 0, ty: 2, tz: 0, d: 26, yaw: 0.36, pitch: 0.13, libreYaw: 0, librePitch: 0, zoom: 1, decal: 0, decalBut: 0, bas: 0, basBut: 0, pret: false }
   function objectif() {
+    // dans une petite fenêtre, la barre du bas prend plus de place : la vue remonte d'autant
+    if (cam.type === 'maison') cam.basBut = Math.max(0, 95 / innerHeight - 0.115)
     const asp = camera.aspect * (1 - Math.abs(cam.decalBut) * 2), tan = Math.tan(camera.fov * Math.PI / 360)
     const cadrer = (l, h) => Math.max(h / 2 / tan / (1 - cam.basBut * 1.5), l / 2 / tan / Math.max(0.35, asp))
     const p = pieces.get(cam.cle)
-    if (cam.type === 'intro') return { x: 0, y: 0.75, z: 3.4, d: 8.4, yaw: 0.12, pitch: 0.07 }
-    if (cam.type === 'etagere') return { x: 1.5, y: 1.7, z: -1.6, d: cadrer(3, 2.5), yaw: 0.12, pitch: 0.04 }
-    if (cam.type === 'poele') return { x: -1.35, y: 0.95, z: -0.6, d: cadrer(3, 2.6), yaw: 0.2, pitch: 0.05 }
-    if (cam.type === 'guide' && guide) return { x: guide.x + 0.1, y: 0.85, z: guide.z, d: cadrer(3.4, 2.3), yaw: 0.2, pitch: 0.06 }
-    if (cam.type === 'lumignon' && lumignons.get(cam.cle)) { const u = lumignons.get(cam.cle), q = pieces.get(u.zone); return { x: q.x * PAS_X + u.x, y: q.y * PAS_Y + 0.8, z: u.z, d: cadrer(3.5, 2.35), yaw: 0.2, pitch: 0.07 } }
+    if (cam.type === 'intro') return { x: -0.55, y: 1.15, z: -0.3, d: cadrer(5, 3.3), yaw: 0.14, pitch: 0.05 }
+    if (cam.type === 'etagere') return { x: 1.5, y: 1.62, z: -1.6, d: cadrer(3, 3), yaw: 0.06, pitch: 0.03 }
+    if (cam.type === 'cafe') return { x: -1.55, y: 1.12, z: -1.1, d: cadrer(2.7, 3), yaw: -0.02, pitch: 0.05 }
+    if (cam.type === 'guide' && guide) return { x: guide.x + 0.1, y: 0.78, z: guide.z, d: cadrer(3.4, 2.2), yaw: 0.2, pitch: 0.06 }
+    if (cam.type === 'collegue' && collegues.get(cam.cle)) { const u = collegues.get(cam.cle), q = pieces.get(u.zone); return { x: q.x * PAS_X + u.x, y: q.y * PAS_Y + 0.76, z: u.z, d: cadrer(3.5, 2.25), yaw: 0.2, pitch: 0.07 } }
     if (cam.type === 'piece' && p) return { x: p.x * PAS_X, y: p.y * PAS_Y + H * 0.47, z: 0, d: cadrer(L * 1.12, H * 1.16) + P / 2, yaw: 0.2, pitch: 0.075 }
-    if (cam.type === 'creation' && p) return { x: p.x * PAS_X, y: p.y * PAS_Y + 0.82, z: 1.15, d: cadrer(3.2, 2.5), yaw: 0.12, pitch: 0.06 }
+    if (cam.type === 'creation' && p) return { x: p.x * PAS_X + (essai ? xEssai : 0), y: p.y * PAS_Y + 0.72, z: 1.15, d: cadrer(3.2, 2.3), yaw: 0.12, pitch: 0.06 }
     const e = etendue()
-    return { x: (e.x0 + e.x1) / 2, y: e.haut / 2 + 0.95, z: 0, d: cadrer((e.x1 - e.x0) + 5.6, e.haut + 5.9) + 1.5, yaw: 0.25, pitch: 0.11 }
+    return { x: (e.x0 + e.x1) / 2, y: e.haut / 2 + 0.55, z: 0, d: cadrer((e.x1 - e.x0) + 5.2, e.haut + 4.7) + 1.5, yaw: 0.25, pitch: 0.11 }
   }
   function viser(dt) {
     const o = objectif(), k = cam.pret ? 1 - Math.exp(-dt * (cam.type === 'maison' ? 2.4 : 3.1)) : 1
@@ -452,7 +490,7 @@
     cam.bas = melange(cam.bas, cam.basBut, k)
     camera.setViewOffset(l, h, cam.decal * l, cam.bas * h, l, h)
   }
-  /** type : maison | piece | lumignon | guide | poele | etagere | creation | intro */
+  /** type : maison (tout l'immeuble) | piece | collegue | guide | cafe | etagere | creation | intro */
   function vue(type, cle = '', { decal = 0, bas = 0 } = {}) {
     if (type !== cam.type || cle !== cam.cle) { cam.libreYaw = cam.librePitch = 0; cam.zoom = 1 }
     cam.type = type; cam.cle = cle; cam.decalBut = decal; cam.basBut = bas
@@ -462,7 +500,7 @@
   //  Toucher
   // ---------------------------------------------------------------------------
   const rayon = new T.Raycaster(), souris = new T.Vector2()
-  const PRIORITE = ['lumignon', 'guide', 'radio', 'poele', 'etagere', 'boite', 'piece']
+  const PRIORITE = ['collegue', 'guide', 'radio', 'cafe', 'etagere', 'boite', 'piece']
   function sous(e) {
     const r = conteneur.getBoundingClientRect()
     souris.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1)
@@ -494,8 +532,8 @@
   const v3 = new T.Vector3()
   /** Où se trouve quelque chose à l'écran, en pixels. */
   function ou(type, id) {
-    if (type === 'lumignon' || type === 'guide') { const u = type === 'guide' ? guide : lumignons.get(id); if (!u) return null; u.l.g.getWorldPosition(v3); v3.y += u.l.enveloppe.visible ? 1.72 : 1.42 }
-    else if (type === 'piece') { const p = pieces.get(id); if (!p) return null; v3.set(p.x * PAS_X - L / 2 + 0.42, p.y * PAS_Y + H + 0.02, P / 2) }
+    if (type === 'collegue' || type === 'guide') { const u = type === 'guide' ? guide : collegues.get(id); if (!u) return null; u.l.g.getWorldPosition(v3); v3.y += u.l.enveloppe.visible ? 1.5 : u.l.etat.travaille ? 1.28 : 1.0 }
+    else if (type === 'piece') { const p = pieces.get(id); if (!p) return null; v3.set(p.x * PAS_X - L / 2 + 0.55, p.y * PAS_Y + H + 0.1, P / 2) }
     else return null
     v3.project(camera)
     if (v3.z > 1) return null
@@ -521,26 +559,26 @@
       const e = k < 1 ? Math.max(0.001, rebond(k)) : 1
       if (p.g.scale.y !== e) p.g.scale.set(0.6 + 0.4 * Math.min(1, e), e, 0.6 + 0.4 * Math.min(1, e))
     }
-    lumieres.lampe.intensity = (0.55 + (refs.nuit || 0) * 0.55) * (refs.allume === undefined ? 1 : refs.allume) * (1 + Math.sin(t * 1.7) * 0.015)
+    lumieres.lampe.intensity = (0.5 + (refs.nuit || 0) * 0.75) * (refs.allume === undefined ? 1 : refs.allume) * (1 + Math.sin(t * 1.7) * 0.015)
     if (toits) { const n = Math.max(...[...pieces.values()].map(p => p.ne)); const k = n > 0 ? (t - n) / 1.3 : 1; toits.position.y = k < 1 ? (1 - rebond(k)) * 0.7 : 0 }
-    if (refs.flammes) {
-      refs.flammes.forEach((f, i) => { f.scale.y = 0.8 + Math.sin(t * (7 + i * 2.3) + i) * 0.16 + Math.sin(t * 17 + i * 5) * 0.08; f.rotation.z = Math.sin(t * 5 + i * 2) * 0.12 })
-      const v = 1 + Math.sin(t * 9.3) * 0.06 + Math.sin(t * 21) * 0.04
-      const a = refs.allume = melange(refs.allume === undefined ? 1 : refs.allume, etat.eteinte ? 0 : 1, Math.min(1, dt * 1.6))
-      refs.feu.intensity = 1.15 * v * a; refs.halo.material.opacity = 0.4 * v * a; refs.flammes.forEach(f => { f.visible = a > 0.05 }); refs.vitre.color.copy(refs.vitreAllumee || (refs.vitreAllumee = refs.vitre.color.clone())).multiplyScalar(0.02 + a * 0.98)
-      const am = O.matiere('#ffe7ae', { lueur: 1.6 }); am.emissiveIntensity = 1.6 * a; am.color.copy(am.userData.c || (am.userData.c = am.color.clone())).multiplyScalar(0.15 + a * 0.85)
-      refs.vapeur.children.forEach((s, i) => { const k = (t * 0.35 + i / 3) % 1; s.position.set(k * 0.12 + Math.sin(t + i) * 0.02, k * 0.55, 0); s.scale.setScalar(0.12 + k * 0.3); s.material.opacity = Math.sin(k * Math.PI) * 0.22 * a })
+    if (refs.vitre) { // la machine et les lampes s'éteignent et s'allument ensemble
+      const a = refs.allume = melange(refs.allume === undefined ? 1 : refs.allume, etat.eteinte ? 0 : 1, Math.min(1, dt * 2.2))
+      refs.feu.intensity = 0.8 * a; refs.halo.material.opacity = 0.26 * a; refs.vitre.color.copy(refs.vitreAllumee || (refs.vitreAllumee = refs.vitre.color.clone())).multiplyScalar(0.05 + a * 0.95)
+      for (const [hex, l] of [['#ffe7ae', 1.6], ['#ffdc97', 1.05]]) { const am = O.matiere(hex, { lueur: l }); am.emissiveIntensity = l * a; am.color.copy(am.userData.c || (am.userData.c = am.color.clone())).multiplyScalar(0.15 + a * 0.85) }
+      refs.vapeur.children.forEach((s, i) => { const k = (t * 0.35 + i / 3) % 1; s.position.set(k * 0.06 + Math.sin(t + i) * 0.02, k * 0.42, 0); s.scale.setScalar(0.1 + k * 0.24); s.material.opacity = Math.sin(k * Math.PI) * 0.26 * a })
     }
-    if (refs.fumee) for (const s of refs.fumee) { s.userData.k = (s.userData.k + dt * 0.1) % 1; const k = s.userData.k; s.position.set(Math.sin(t * 0.6 + k * 5) * 0.16 + k * 0.75, 2.15 + k * 2.7, 0); const q = 0.45 + k * 1.5; s.scale.set(q, q, 1); s.material.opacity = Math.sin(k * Math.PI) * 0.3 }
+    if (refs.enseigne) { const n = refs.nuit || 0, a = refs.allume === undefined ? 1 : refs.allume; refs.enseigne.color.copy(couleur('#f3e6cf')).lerp(couleur('#ffd98f'), n * a); refs.haloEnseigne.material.opacity = 0.34 * n * a }
+    if (refs.fumee) for (const s of refs.fumee) { s.userData.k = (s.userData.k + dt * 0.1) % 1; const k = s.userData.k; s.position.set(Math.sin(t * 0.6 + k * 5) * 0.12 + k * 0.6, 1.35 + k * 1.7, 0); const q = 0.3 + k * 0.95; s.scale.set(q, q, 1); s.material.opacity = Math.sin(k * Math.PI) * 0.24 }
     if (refs.nappe) refs.nappe.material.opacity = etat.eteinte ? 0 : (refs.nuit || 0) * 0.15 + 0.01
     if (refs.lanterne) refs.lanterne.material.opacity = 0.08 + (refs.nuit || 0) * 0.4 + Math.sin(t * 5) * 0.015
     if (refs.drapeau && refs.drapeau.userData.but !== undefined) refs.drapeau.rotation.x = melange(refs.drapeau.rotation.x, refs.drapeau.userData.but, Math.min(1, dt * 6))
     if (refs.lettreBoite) refs.lettreBoite.material.opacity = etat.courrier ? 0.4 + Math.sin(t * 3) * 0.12 : 0
     if (refs.objets) for (const o of refs.objets.values()) { const k = (t - o.ne) / 1.2; o.g.scale.setScalar(o.ne > 0 && k < 1 ? Math.max(0.001, rebond(k)) * 1.05 : 1); if (o.ne > 0 && k < 3) o.g.rotation.y = Math.max(0, 1 - k / 3) * 7 }
     if (refs.radio) refs.radio.rotation.z = etat.musique ? Math.sin(t * 5.2) * 0.022 : 0
-    monde.traverse(o => { if (o.userData.balance) o.rotation.z = Math.sin(t * 0.9 + o.id) * o.userData.balance })
+    const plein = refs.allume === undefined ? 1 : refs.allume
+    monde.traverse(o => { if (o.userData.plein) o.material.opacity = o.userData.plein * plein; else if (o.userData.balance) o.rotation.z = Math.sin(t * 0.9 + o.id) * o.userData.balance })
     if (guide) vivre(guide, t, dt)
-    for (const u of lumignons.values()) vivre(u, t, dt)
+    for (const u of collegues.values()) vivre(u, t, dt)
     if (essai) essai.animer(t, dt)
     if (neige && neige.userData.vit.length) {
       const a = neige.geometry.attributes.position, { vit, s } = neige.userData
@@ -563,15 +601,19 @@
     if (lent > 90 && rendu.getPixelRatio() > 1) { rendu.setPixelRatio(1); taille(); lent = 0 } else if (lent > 200 && rendu.shadowMap.enabled) { lumieres.soleil.castShadow = false; lent = 0 }
   }
 
-  // le Lumignon qu'on est en train d'imaginer
+  // le collègue qu'on est en train d'imaginer
   let essai = null, sigEssai = ''
+  let xEssai = 0
+  /** La place la plus libre du tapis, pour ne pas apparaître sur quelqu'un. */
+  const coinLibre = cle => [0, -1.3, 1.3, -0.65, 0.65, 2, -2].map(x => [x, Math.min(1.1, ...[...collegues.values()].filter(u => u.zone === cle && !u.assis).map(u => Math.abs(u.x - x)))]).sort((a, b) => b[1] - a[1])[0][0]
   function imaginer(cle, allure) {
     const p = pieces.get(cle), sig = allure ? cle + allure.teinte + allure.accessoire : ''
     if (sig === sigEssai) return
     const avant = essai; sigEssai = sig
     if (avant) { jeter(avant.g); essai = null }
     if (!allure || !p) return
-    essai = window.Lumignons.creer(allure); essai.g.position.set(0, 0.03, 1.15); essai.g.scale.setScalar(1.12); p.g.add(essai.g); essai.sauter()
+    if (!avant || avant.dans !== cle) xEssai = coinLibre(cle)
+    essai = window.Collegues.creer(allure); essai.dans = cle; essai.g.position.set(xEssai, 0.03, 1.15); essai.g.scale.setScalar(1.12); p.g.add(essai.g); essai.sauter()
   }
 
   function taille() {
@@ -596,21 +638,19 @@
     window.addEventListener('resize', taille); taille()
     brancherSouris()
     document.addEventListener('visibilitychange', () => { const a = etat.cachee; etat.cachee = document.hidden; if (a && !etat.cachee) { dernier = performance.now(); requestAnimationFrame(image) } })
-    // l'accueil commence sans maison : juste la colline, la nuit
+    // l'accueil commence sans immeuble : juste la colline, la nuit
     peindreCiel(); dehors()
     requestAnimationFrame(image)
   }
-  /** L'accueil : tout est éteint, Mèche attend dans la neige. */
+  /** L'accueil : tout est éteint, Clawd dort à côté de la machine à café. */
   function eteindre(oui) {
     if (!oui && etat.eteinte) etat.aube = 22
     etat.eteinte = oui
-    if (oui) { accueillirGuide(); scene.add(guide.l.g); guide.x = guide.bx = 0; guide.z = guide.bz = 3.4; guide.l.etat.but = guide.l.etat.ardeur = 0; guide.face = 0.1; guide.sol = true } else if (guide && pieces.get('foyer')) {
-      guide.sol = false; pieces.get('foyer').g.add(guide.l.g); guide.x = guide.bx = -0.45; guide.z = guide.bz = 0.35; guide.face = 0.25; guide.l.travailler(false)
-    }
+    accueillirGuide(); guide.l.etat.dort = oui
     peindreCiel()
   }
 
-  // Des photos : un Lumignon ou un souvenir, pour les listes et l'étagère.
+  // Des photos : un collègue ou un souvenir, pour les listes et l'étagère.
   const photos = new Map()
   function photo(cle, remplir, { y = 0.5, haut = 1.5, taille: px = 176, cote = 0.35 } = {}) {
     if (photos.has(cle)) return photos.get(cle)
@@ -628,21 +668,20 @@
     const u = f.toDataURL(); photos.set(cle, u)
     return u
   }
-  const portrait = (allure, estGuide, px = 176) => photo('l' + px + (estGuide ? 'guide' : allure.teinte + allure.accessoire), g => { const l = window.Lumignons.creer(allure || {}, { guide: estGuide }); l.animer(1, 0.016); g.add(l.g) }, { y: estGuide ? 0.66 : 0.58, haut: estGuide ? 1.5 : 1.24, taille: px })
+  const portrait = (allure, estGuide, px = 176) => photo('l' + px + (estGuide ? 'guide' : allure.teinte + allure.accessoire), g => { const l = window.Collegues.creer(allure || {}, { guide: estGuide }); l.animer(1, 0.016); g.add(l.g) }, { y: estGuide ? 0.42 : 0.4, haut: estGuide ? 1.32 : 1.2, taille: px, cote: 0.42 })
   const photoSouvenir = cle => photo('s' + cle, g => M.OBJETS[cle](g), { y: 0.13, haut: 0.42, cote: 0.45 })
 
   window.Monde = {
     portrait, photoSouvenir,
     demarrer, definir, peupler, vue, ou, travailler, courrier, eteindre, imaginer, accueillirGuide,
     surClic: f => { suites.clic = f }, surSurvol: f => { suites.survol = f }, surImage: f => { suites.image = f },
-    sauter: id => { const u = id === 'meche' ? guide : lumignons.get(id); if (u) { u.reveil = temps + 25; u.l.sauter() } },
-    flammeGuide: k => { if (guide) guide.l.etat.but = k },
+    sauter: id => { const u = id === 'clawd' ? guide : collegues.get(id); if (u) { u.reveil = temps + 25; u.l.sauter() } },
     lettres: n => { etat.courrier = n; if (refs.drapeau) refs.drapeau.userData.but = n ? 0 : 1.35 },
-    reserve: n => { etat.reste = n; poserBuches() },
+    reserve: n => { etat.reste = n; poserTasses() },
     souvenir: (tous, nouveau) => { etat.souvenirs = tous; poserSouvenirs(nouveau) },
     musique: oui => { etat.musique = oui }, calme: oui => { etat.calme = oui; faireNeige() },
     fixer: ({ heure: h, saison: s }) => { if (h !== undefined) etat.heure = h; if (s !== undefined) { etat.saison = s; construireToits(); dehors() } peindreCiel() },
     vueActuelle: () => cam.type, posteMax: MAX_POSTES, piecesMax: PLANS.length,
-    _etat: () => ({ pieces: pieces.size, lumignons: [...lumignons.values()].map(u => [u.id, u.mode, u.assis]), appels: rendu.info.render.calls, triangles: rendu.info.render.triangles }),
+    _etat: () => ({ pieces: pieces.size, collegues: [...collegues.values()].map(u => [u.id, u.mode, u.assis]), appels: rendu.info.render.calls, triangles: rendu.info.render.triangles }),
   }
 })()
