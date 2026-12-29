@@ -168,7 +168,11 @@
   const surFeuille = (nom, id) => feuille && feuille.nom === nom && (id === undefined || feuille.id === id)
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && feuille) { e.preventDefault(); fermer() } })
 
-  const portraitDe = c => M.portrait(c.allure)
+  const portraitDe = c => M.portrait({ ...c.allure, ia: c.ia })
+  const nomIA = cle => (E.EXECUTANTS.find(([k]) => k === cle) || [])[1] || 'une autre IA'
+  // la silhouette dit quelle IA fait le travail
+  const SILHOUETTE = { antigravity: 'C\'est pour ça qu\'il flotte.', codex: 'C\'est pour ça qu\'il a la forme d\'un livre : le codex est l\'ancêtre du livre.' }
+  const visageIA = (cle, allure) => el('span.quelle-ia', el('img', { src: M.portrait({ teinte: allure.teinte, accessoire: allure.accessoire, ia: cle }), alt: '' }), nomIA(cle))
   const ligneDe = (c, fin, action) => el('button.ligne' + (reponses.has(c.id) ? '.neuve' : ''), { type: 'button', onclick: action },
     el('img', { src: portraitDe(c), alt: '' }), el('span.l-textes', el('b', c.nom), el('small', travaux.has(c.id) ? 'Travaille en ce moment' : reponses.has(c.id) ? 'T\'a répondu' : c.mission || 'Sa fiche n\'a pas de mission')), fin)
 
@@ -438,9 +442,13 @@
     const places = D.etat.pieces.filter(p => tous().filter(c => c.zone === p.cle).length < M.posteMax)
     if (!places.length) return mot('Toutes les zones sont pleines. Ajoute une zone, ou laisse partir un collègue.')
     const p = { zone: places.some(x => x.cle === zone) ? zone : places[0].cle, mission: '', critere: '', interdits: ['inventer'], interditAutre: '', niveau: 'executer', acces: ['lire'], executant: 'claude', nom: '', teinte: 'ocre', accessoire: 'rien', idee: null }
-    const imaginer = () => { M.imaginer(p.zone, { teinte: p.teinte, accessoire: p.accessoire }); regarder('creation', p.zone) }
+    const imaginer = () => { M.imaginer(p.zone, { teinte: p.teinte, accessoire: p.accessoire, ia: p.executant }); regarder('creation', p.zone) }
     const feuilleDe = o => ouvrir({ nom: 'allumer', vue: ['creation', p.zone], ...o })
     const choisirPiece = () => places.length > 1 && champ('Dans quelle zone ?', choix(places.map(x => [x.cle, x.nom]), p.zone, v => { p.zone = v; imaginer() }, { nom: 'Zone' }))
+    // « Qui fait le travail ? » : seulement si une autre IA est reliée. La silhouette change avec elle.
+    const choisirIA = apres => { const v = D.passerelles; if (!v.length) return null
+      const boite = el('div'), peindre = () => boite.replaceChildren(champ('Qui fait le travail ?', choix(E.EXECUTANTS.filter(([k]) => k === 'claude' || v.includes(k)).map(([k]) => [k, visageIA(k, p)]), p.executant, x => { p.executant = x; imaginer(); apres() }, { sorte: 'ias', nom: 'IA' })))
+      peindre(); boite.repeindre = peindre; return boite }
     const erreur = phrase => { const e = document.querySelector('.f-corps .avis.rouge'); e.textContent = phrase; e.hidden = false; e.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }
     const alerte = () => el('p.avis.rouge', { hidden: true, role: 'alert' })
 
@@ -465,25 +473,29 @@
       imaginer()
     }
     function limites() {
-      const voisins = D.passerelles, suite = el('div.champ')
+      const suite = el('div.champ')
       const autre = texte(p.interditAutre, v => { p.interditAutre = v }, { max: 60, exemple: 'Parler de politique', 'aria-label': 'Autre interdit' }); autre.hidden = !p.interdits.includes('autre')
-      const peindre = () => suite.replaceChildren(...(p.executant !== 'claude' ? [el('p.avis', 'Il confie le travail à cette IA, sur son quota à elle, puis relit le résultat avant de te répondre.')] : [
+      const peindre = () => suite.replaceChildren(...(p.executant !== 'claude' ? [el('p.avis', `Il confie le travail à ${nomIA(p.executant)}, sur son quota à elle, puis relit le résultat avant de te répondre. ${SILHOUETTE[p.executant] || ''}`)] : [
         champ('Son modèle', choix([['executer', 'Haiku', 'Vif et économe, pour les tâches simples'], ['reflechir', 'Sonnet', 'Réfléchit mieux, coûte 10 à 30 fois plus']], p.niveau, v => { p.niveau = v }, { sorte: 'cartes', nom: 'Modèle' })),
         champ('Ses droits', choix([['ecrire', 'Créer des fichiers'], ['web', 'Chercher sur internet']], p.acces.filter(a => a !== 'lire'), v => { p.acces = ['lire', ...v] }, { multiple: true, nom: 'Droits' }), 'Il peut toujours lire sa zone. N\'ajoute que le nécessaire : moins il a de droits, plus il est sûr.')]))
       peindre()
       feuilleDe({ titre: 'Ses limites', sous: 'Elles comptent plus que ses talents.', avant: mission, corps: [
         champ('Ce qu\'il ne doit jamais faire', choix(E.INTERDITS, p.interdits, v => { p.interdits = v; autre.hidden = !v.includes('autre') }, { multiple: true, nom: 'Interdits' })), autre,
-        voisins.length > 0 && champ('Qui fait le travail ?', choix(E.EXECUTANTS.filter(([k]) => k === 'claude' || voisins.includes(k)), p.executant, v => { p.executant = v; peindre() }, { nom: 'IA' })), suite],
+        choisirIA(peindre), suite],
         pied: bouton('Continuer', allure, { sorte: 'fort' }) })
       imaginer()
     }
     function allure() {
       const contradiction = p.interdits.includes('fichiers') && p.acces.includes('ecrire')
+      // une idée toute prête n'est pas passée par « Ses limites » : on choisit l'IA ici
+      const resume = el('p'), resumer = () => { resume.textContent = `C'est réussi quand : ${p.critere}.\n` + (p.executant !== 'claude' ? `Il confie le travail à ${nomIA(p.executant)}, sur son quota à elle, puis relit le résultat. ${SILHOUETTE[p.executant] || ''}`
+        : `Il travaille avec ${MODELE[p.niveau === 'reflechir' ? 'sonnet' : 'haiku']}. Il peut ${['lire sa zone', p.acces.includes('ecrire') && 'créer des fichiers', p.acces.includes('web') && 'chercher sur internet'].filter(Boolean).join(', ')}.`) }
+      const ias = p.idee ? choisirIA(resumer) : null; resumer()
       feuilleDe({ titre: 'Son allure', sous: p.idee ? p.mission + '.' : 'Le voilà, dans la zone.', avant: p.idee ? idees : limites, corps: [
         champ('Son nom', texte(p.nom, v => { p.nom = v }, { max: 30, exemple: 'Pépin, Biscotte, Le relecteur…', 'data-viser': !p.nom })),
-        champ('Sa couleur', choix(Object.entries(J.TEINTES).map(([k, h]) => [k, el('i', { style: { background: h }, title: k })]), p.teinte, v => { p.teinte = v; imaginer() }, { sorte: 'teintes', nom: 'Couleur' })),
-        champ('Il porte', choix(J.ACCESSOIRES, p.accessoire, v => { p.accessoire = v; imaginer() }, { nom: 'Accessoire' })),
-        p.idee && el('details', el('summary', 'Sa mission et ses limites'), el('p', `C'est réussi quand : ${p.critere}.\nIl travaille avec ${MODELE[p.niveau === 'reflechir' ? 'sonnet' : 'haiku']}. Il peut ${['lire sa zone', p.acces.includes('ecrire') && 'créer des fichiers', p.acces.includes('web') && 'chercher sur internet'].filter(Boolean).join(', ')}.`), el('div', { style: { 'margin-top': '9px' } }, bouton('Tout changer', mission, { sorte: 'nu' }))),
+        champ('Sa couleur', choix(Object.entries(J.TEINTES).map(([k, h]) => [k, el('i', { style: { background: h }, title: k })]), p.teinte, v => { p.teinte = v; imaginer(); if (ias) ias.repeindre() }, { sorte: 'teintes', nom: 'Couleur' })),
+        champ('Il porte', choix(J.ACCESSOIRES, p.accessoire, v => { p.accessoire = v; imaginer(); if (ias) ias.repeindre() }, { nom: 'Accessoire' })),
+        ias, p.idee && el('details', el('summary', 'Sa mission et ses limites'), resume, el('div', { style: { 'margin-top': '9px' } }, bouton('Tout changer', mission, { sorte: 'nu' }))),
         contradiction && el('p.avis', 'Il a le droit de créer des fichiers, mais aussi l\'interdiction de le faire sans demander. Comme personne ne peut lui répondre pendant qu\'il travaille, il n\'écrira rien.'), alerte()],
         pied: bouton('Voir sa fiche', () => { if (!p.nom.trim()) return erreur('Il lui faut un nom.'); fiche() }, { sorte: 'fort' }) })
       imaginer()
@@ -492,7 +504,7 @@
       const r = await api.apercuAgent(p)
       if (!r.ok) return erreur('Je n\'ai pas pu préparer sa fiche. Vérifie sa zone et ses limites.')
       if (r.existe) return erreur('Quelqu\'un porte déjà ce nom dans cette zone. Trouve-lui un autre nom.')
-      feuilleDe({ titre: p.nom, sous: `S'installe dans « ${nomPiece(p.zone)} »`, avant: allure, portrait: M.portrait(p), corps: [
+      feuilleDe({ titre: p.nom, sous: `S'installe dans « ${nomPiece(p.zone)} »`, avant: allure, portrait: M.portrait({ teinte: p.teinte, accessoire: p.accessoire, ia: p.executant }), corps: [
         el('div.redige', el('p', el('strong', 'Sa mission. '), p.mission + '.'), el('p', el('strong', 'C\'est réussi quand. '), p.critere + '.')),
         el('details', el('summary', 'Le fichier qui sera créé'), el('p.aide', r.chemin), el('pre', r.contenu)),
         el('p.aide', 'C\'est un vrai agent Claude Code : un simple fichier texte, rangé chez toi. Tu pourras le changer quand tu veux.'), alerte()],
@@ -507,7 +519,7 @@
       S.jouer('tampon'); setTimeout(() => S.jouer('pousse'), 500)
       M.imaginer(''); await relire()
       const id = c && c.zone + '|' + c.fichier
-      if (id) { ouvrir({ nom: 'ne', id, titre: `${p.nom} est là`, sous: 'Il ne se souvient de rien entre deux notes : dis-lui toujours ce qu\'il doit savoir.', portrait: M.portrait(p), vue: ['collegue', id], corps: [], pied: [bouton('Lui écrire', () => ecranEcrire(id), { sorte: 'fort', ic: 'plume' }), bouton('Plus tard', fermer)] }); M.sauter(id) } else fermer()
+      if (id) { ouvrir({ nom: 'ne', id, titre: `${p.nom} est là`, sous: 'Il ne se souvient de rien entre deux notes : dis-lui toujours ce qu\'il doit savoir.', portrait: M.portrait({ teinte: p.teinte, accessoire: p.accessoire, ia: p.executant }), vue: ['collegue', id], corps: [], pied: [bouton('Lui écrire', () => ecranEcrire(id), { sorte: 'fort', ic: 'plume' }), bouton('Plus tard', fermer)] }); M.sauter(id) } else fermer()
       if (p.executant === 'claude' && p.acces.length === 1) souvenir('cadenas')
       if (/reli|relecture|v[eé]rif|corrig|contr[oô]l/i.test(p.mission)) souvenir('lunettes')
     }
@@ -537,7 +549,7 @@
       champ('C\'est réussi quand', texte(n.critere, x => { n.critere = x; touche() }, { lignes: 2 })),
       champ('Il ne doit jamais', texte(n.interdits, x => { n.interdits = x; touche() }, { lignes: 3, max: 900 }), 'Une règle par ligne.'),
       v.ia === 'claude' ? [champ('Son modèle', choix([['haiku', 'Haiku', 'Vif et économe'], ['sonnet', 'Sonnet', 'Réfléchit mieux']], n.modele, x => { n.modele = x; touche() }, { sorte: 'cartes', nom: 'Modèle' })),
-        champ('Ses droits', choix([['ecrire', 'Créer des fichiers dans sa zone']], n.ecrit ? ['ecrire'] : [], x => { n.ecrit = x.includes('ecrire'); touche() }, { multiple: true, nom: 'Droits' }), v.web ? 'Il peut aussi chercher sur internet.' : '')] : el('p.avis', 'Il confie son travail à une autre IA, puis le relit.'),
+        champ('Ses droits', choix([['ecrire', 'Créer des fichiers dans sa zone']], n.ecrit ? ['ecrire'] : [], x => { n.ecrit = x.includes('ecrire'); touche() }, { multiple: true, nom: 'Droits' }), v.web ? 'Il peut aussi chercher sur internet.' : '')] : el('p.avis', `Il confie son travail à ${nomIA(v.ia)}, puis le relit. ${SILHOUETTE[v.ia] || ''}`),
       champ('Sa couleur', choix(Object.entries(J.TEINTES).map(([k, h]) => [k, el('i', { style: { background: h }, title: k })]), a.teinte, x => { a = { ...a, teinte: x }; habiller() }, { sorte: 'teintes', nom: 'Couleur' })),
       champ('Il porte', choix(J.ACCESSOIRES, a.accessoire, x => { a = { ...a, accessoire: x }; habiller() }, { nom: 'Accessoire' })),
       el('details', el('summary', 'Le fichier'), el('p.aide', f.chemin), el('pre', f.contenu)),
@@ -647,8 +659,8 @@
       champ('On t\'explique', choix(window.Accueil.STYLES, P.style, v => { P.style = v; profil() }, { nom: 'Style' }), 'Tes collègues lisent ça avant chaque note.'),
       champ('L\'IA et toi', choix(window.Accueil.NIVEAUX, P.niveau, v => { P.niveau = v; profil() }, { nom: 'Niveau' })),
       el('div.champ', el('span.champ-titre', 'L\'ambiance'), curseur('Sons', 'sons'), curseur('Musique', 'musique'), choix([['calme', 'Sans neige ni feuilles qui tombent']], r.calme ? ['calme'] : [], v => regler({ calme: v.includes('calme') }), { multiple: true, nom: 'Calme' })),
-      el('div.champ', el('span.champ-titre', 'Les voisins'), trouvees.length ? choix(trouvees.map(x => [x.cle, x.nom]), trouvees.filter(x => x.actif).map(x => x.cle), async v => { for (const x of trouvees) if (x.actif !== v.includes(x.cle)) { x.actif = !x.actif; await api.activerIA(x.cle, x.actif) } await relire() }, { multiple: true, nom: 'Autres IA' }) : null,
-        el('small.aide', trouvees.length ? 'Ces IA sont installées sur ton ordinateur. Coche celles à qui un collègue peut confier du travail.' : 'Aucune autre IA trouvée sur cet ordinateur. Antigravity et Codex peuvent se relier ici.')),
+      el('div.champ', el('span.champ-titre', 'Les voisins'), trouvees.length ? choix(trouvees.map(x => [x.cle, visageIA(x.cle, { teinte: 'ocre', accessoire: 'rien' })]), trouvees.filter(x => x.actif).map(x => x.cle), async v => { for (const x of trouvees) if (x.actif !== v.includes(x.cle)) { x.actif = !x.actif; await api.activerIA(x.cle, x.actif) } await relire() }, { multiple: true, sorte: 'ias', nom: 'Autres IA' }) : null,
+        el('small.aide', trouvees.length ? 'Ces IA sont installées sur ton ordinateur. Coche celles à qui un collègue peut confier du travail : sa silhouette change selon l\'IA.' : 'Aucune autre IA trouvée sur cet ordinateur. Antigravity et Codex peuvent se relier ici.')),
       el('div.rangee', bouton('Claude Code', ecranClaude, { ic: 'clawd' }), bouton('Ouvrir mon dossier', () => api.ouvrirDossier(), { ic: 'dossier' })),
       el('p.aide', `OpenSpace ${D.version}, logiciel libre (GPL-3.0). Tout reste dans ${D.racine}. Projet indépendant, sans lien avec Anthropic.`)] })
   }

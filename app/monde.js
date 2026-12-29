@@ -372,20 +372,20 @@
   // ---------------------------------------------------------------------------
   //  Les habitants
   // ---------------------------------------------------------------------------
-  /** equipe = [{ id, zone, allure, travaille }] */
+  /** equipe = [{ id, zone, allure, ia, travaille }] */
   function peupler(equipe) {
     const voulus = new Set(equipe.map(c => c.id))
     for (const [id, u] of collegues) if (!voulus.has(id)) { jeter(u.l.g); collegues.delete(id) }
     for (const c of equipe) {
       const p = pieces.get(c.zone); if (!p) continue
-      const sig = c.allure.teinte + c.allure.accessoire
+      const allure = { ...c.allure, ia: c.ia }, sig = allure.teinte + allure.accessoire + (c.ia || '')
       let u = collegues.get(c.id)
-      if (u && u.sig !== sig) { const n = window.Collegues.creer(c.allure); n.g.position.copy(u.l.g.position); n.g.rotation.copy(u.l.g.rotation); n.courrier(u.l.enveloppe.visible); n.travailler(u.mode === 'travail'); jeter(u.l.g); u.l = n; u.sig = sig; p.g.add(n.g); marquer(u); n.sauter() }
+      if (u && u.sig !== sig) { const n = window.Collegues.creer(allure); n.g.position.copy(u.l.g.position); n.g.rotation.copy(u.l.g.rotation); n.courrier(u.l.enveloppe.visible); n.travailler(u.mode === 'travail'); jeter(u.l.g); u.l = n; u.sig = sig; p.g.add(n.g); marquer(u); n.sauter() }
       if (!u) {
         const pris = [...collegues.values()].filter(v => v.zone === c.zone).map(v => v.poste)
         let poste = 0; while (pris.includes(poste)) poste++
         const r = hasard(c.id)
-        u = { id: c.id, zone: c.zone, poste, sig, l: window.Collegues.creer(c.allure), x: [-0.95, 0.55, 1.5, -1.8, 2.1][poste % 5], z: 0.8 + r() * 0.6, mode: 'repos', attente: 4 + r() * 8, ne: etat.prete ? temps : -9 }
+        u = { id: c.id, zone: c.zone, poste, sig, l: window.Collegues.creer(allure), x: [-0.95, 0.55, 1.5, -1.8, 2.1][poste % 5], z: 0.8 + r() * 0.6, mode: 'repos', attente: 4 + r() * 8, ne: etat.prete ? temps : -9 }
         u.bx = u.x; u.bz = u.z; u.l.g.position.set(u.x, 0, u.z)
         p.g.add(u.l.g); collegues.set(c.id, u); marquer(u)
       }
@@ -532,7 +532,7 @@
   const v3 = new T.Vector3()
   /** Où se trouve quelque chose à l'écran, en pixels. */
   function ou(type, id) {
-    if (type === 'collegue' || type === 'guide') { const u = type === 'guide' ? guide : collegues.get(id); if (!u) return null; u.l.g.getWorldPosition(v3); v3.y += u.l.enveloppe.visible ? 1.5 : u.l.etat.travaille ? 1.28 : 1.0 }
+    if (type === 'collegue' || type === 'guide') { const u = type === 'guide' ? guide : collegues.get(id); if (!u) return null; u.l.g.getWorldPosition(v3); v3.y += u.l.haut + (u.l.enveloppe.visible ? 0.75 : u.l.etat.travaille ? 0.53 : 0.25) }
     else if (type === 'piece') { const p = pieces.get(id); if (!p) return null; v3.set(p.x * PAS_X - L / 2 + 0.55, p.y * PAS_Y + H + 0.1, P / 2) }
     else return null
     v3.project(camera)
@@ -607,7 +607,7 @@
   /** La place la plus libre du tapis, pour ne pas apparaître sur quelqu'un. */
   const coinLibre = cle => [0, -1.3, 1.3, -0.65, 0.65, 2, -2].map(x => [x, Math.min(1.1, ...[...collegues.values()].filter(u => u.zone === cle && !u.assis).map(u => Math.abs(u.x - x)))]).sort((a, b) => b[1] - a[1])[0][0]
   function imaginer(cle, allure) {
-    const p = pieces.get(cle), sig = allure ? cle + allure.teinte + allure.accessoire : ''
+    const p = pieces.get(cle), sig = allure ? cle + allure.teinte + allure.accessoire + (allure.ia || '') : ''
     if (sig === sigEssai) return
     const avant = essai; sigEssai = sig
     if (avant) { jeter(avant.g); essai = null }
@@ -668,7 +668,7 @@
     const u = f.toDataURL(); photos.set(cle, u)
     return u
   }
-  const portrait = (allure, estGuide, px = 176) => photo('l' + px + (estGuide ? 'guide' : allure.teinte + allure.accessoire), g => { const l = window.Collegues.creer(allure || {}, { guide: estGuide }); l.animer(1, 0.016); g.add(l.g) }, { y: estGuide ? 0.42 : 0.4, haut: estGuide ? 1.32 : 1.2, taille: px, cote: 0.42 })
+  const portrait = (allure, estGuide, px = 176) => photo('l' + px + (estGuide ? 'guide' : allure.teinte + allure.accessoire + (allure.ia && allure.ia !== 'claude' ? allure.ia : '')), g => { const l = window.Collegues.creer(allure || {}, { guide: estGuide }); l.animer(1, 0.016); g.add(l.g) }, { y: estGuide ? 0.42 : 0.4, haut: estGuide ? 1.32 : 1.2, taille: px, cote: 0.42 })
   const photoSouvenir = cle => photo('s' + cle, g => M.OBJETS[cle](g), { y: 0.13, haut: 0.42, cote: 0.45 })
 
   window.Monde = {

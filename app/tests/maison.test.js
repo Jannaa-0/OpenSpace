@@ -94,3 +94,12 @@ test('le jeu tient debout : 12 souvenirs, des idées complètes', () => {
     assert.ok(A.planifier('/x', { prenom: 'Sam', pieces: [{ cle: 'e', nom: 'E', dossier: 'E' }] }, { ...i, zone: 'e' }).ok, i.nom)
   }
 })
+
+test('chaque IA qui peut travailler a sa silhouette, et une phrase qui l\'explique', () => {
+  const E = require('../embauche-donnees'), lire = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')
+  const formes = lire('collegues.js').match(/const FORMES = \{([\s\S]*?)\n {2}\}/)[1], phrases = lire('interface.js').match(/const SILHOUETTE = \{(.*)\}/)[1]
+  for (const [cle] of E.EXECUTANTS) {
+    assert.match(formes, new RegExp(`\\b${cle}: \\{`))
+    if (cle !== 'claude') assert.match(phrases, new RegExp(`\\b${cle}: `))
+  }
+})

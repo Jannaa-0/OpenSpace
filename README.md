@@ -10,6 +10,10 @@ gratuite, à mi-chemin entre le jeu et l'outil :
 
 Clawd fait tourner l'open space et t'aide si tu hésites.
 
+Si tu as aussi **Antigravity** (Google) ou **Codex** (OpenAI), un collègue peut
+leur confier son travail. Sa forme te le dit : quatre pattes pour Claude, il
+**flotte** pour Antigravity, et c'est un **livre** pour Codex.
+
 > OpenSpace utilise **Claude Code**, l'outil officiel d'Anthropic, déjà installé
 > sur ton ordinateur. OpenSpace est un projet indépendant : il n'est ni fait, ni
 > soutenu par Anthropic, Google ou OpenAI.
