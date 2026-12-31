@@ -72,6 +72,7 @@ function normaliser(brut) {
       reserve: J.RESERVES.includes(r.reserve) ? r.reserve : 0,
       sons: volume(r.sons, 0.7), musique: volume(r.musique, 0.4),
       calme: r.calme === true,
+      visite: r.visite !== false, // le fil des premières étapes : jusqu'à la fin, ou jusqu'à ce qu'on le range
     },
     ambiances: {}, allures: {}, souvenirs: {}, quota: null,
   }

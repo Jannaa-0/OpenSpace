@@ -6,7 +6,7 @@
 
 const JOUR = 24 * 60 * 60 * 1000
 const SOMMEIL_JOURS = 14
-const MAX_PAR_ZONE = 5 // les postes de la scène
+const MAX_PAR_BUREAU = 5 // les postes de la scène
 
 // Les mots qui ne disent rien d'une mission
 const VIDES = new Set(('les des une pour avec dans sur par aux mes tes ses son sa ton ta mon ma qui que quoi ' +
@@ -82,7 +82,7 @@ function observer({ pieces = [], equipe = [], carnet = { taches: [] }, embauches
       texte: `Tes ${equipe.length} collègues écrivent, mais personne ne relit. Une IA se trompe parfois avec aplomb : un relecteur attrape ces erreurs.` })
   }
 
-  // 5. une zone qui déborde pendant que d'autres sont vides
+  // 5. un bureau qui déborde pendant que d'autres sont vides
   const parZone = cle => equipe.filter(c => c.zone === cle).length
   const vides = pieces.filter(p => parZone(p.cle) === 0)
   if (vides.length) {
@@ -90,12 +90,12 @@ function observer({ pieces = [], equipe = [], carnet = { taches: [] }, embauches
       const n = parZone(p.cle)
       if (n >= 4) {
         obs.push({ cle: 'deborde', zone: p.cle, collegues: [],
-          texte: `${n} collègues dans la zone ${p.nom}${n >= MAX_PAR_ZONE ? ' (elle est pleine)' : ''}, et personne dans la zone ${vides.map(v => v.nom).join(', ni ')}. Tout le travail se fait d'un seul côté.` })
+          texte: `${n} collègues au bureau « ${p.nom} »${n >= MAX_PAR_BUREAU ? ' (il est plein)' : ''}, et personne au bureau ${vides.map(v => `« ${v.nom} »`).join(', ni ')}. Tout le travail se fait d'un seul côté.` })
       }
     }
   }
 
-  // 6. une zone vide (seulement quand l'équipe a commencé : sinon, c'est l'accueil qui guide)
+  // 6. un bureau vide (seulement quand l'équipe a commencé : sinon, c'est l'accueil qui guide)
   if (equipe.length) {
     for (const p of vides) {
       obs.push({ cle: 'vide', zone: p.cle, collegues: [], signe: 'pourvoir',

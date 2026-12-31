@@ -14,7 +14,7 @@ test('réglages : seules les valeurs connues sont gardées', () => {
   const d = dossier()
   M.regler(d, { reserve: 10, sons: 0.2, musique: 7, calme: 'oui', autre: 'x' })
   const r = M.lire(d).reglages
-  assert.deepEqual(r, { reserve: 10, sons: 0.2, musique: 0.4, calme: false })
+  assert.deepEqual(r, { reserve: 10, sons: 0.2, musique: 0.4, calme: false, visite: true })
   M.regler(d, { reserve: 3 })
   assert.equal(M.lire(d).reglages.reserve, 0)
 })
@@ -93,6 +93,36 @@ test('le jeu tient debout : 12 souvenirs, des idées complètes', () => {
     assert.ok(J.TEINTES[i.teinte] && J.ACCESSOIRES.some(([a]) => a === i.accessoire), i.nom)
     assert.ok(A.planifier('/x', { prenom: 'Sam', pieces: [{ cle: 'e', nom: 'E', dossier: 'E' }] }, { ...i, zone: 'e' }).ok, i.nom)
   }
+})
+
+test('un bureau se meuble selon son nom, toujours de la même façon', () => {
+  const attendu = { 'Guitare': 'musique', 'Mon site web': 'code', 'Jeu vidéo': 'code', 'Montage vidéo': 'atelier', 'Cybersécurité': 'code', 'Jeu de société': 'atelier', 'Bande dessinée': 'atelier', 'Un scénario': 'ecriture', 'Mon mémoire': 'ecriture', 'Voyage au Japon': 'emploi', 'Chercher un stage': 'emploi', 'Mon stage': 'travail', 'BTS compta': 'etudes', 'Cours d\'anglais': 'etudes', 'Les courses': 'vie', 'Potager': 'vie', 'Papiers et budget': 'travail' }
+  for (const [nom, decor] of Object.entries(attendu)) assert.equal(J.decorDe('piece1', nom), decor, nom)
+  // les bureaux connus gardent le leur, quel que soit leur nom ; et rien n'est jamais sans décor ni sans murs
+  assert.equal(J.decorDe('etudes', 'Guitare'), 'etudes')
+  assert.equal(J.ambianceDe('travail', 'Travail'), 'brume')
+  const decors = fs.readFileSync(path.join(__dirname, '..', 'meubles.js'), 'utf8').match(/const DECORS = \{([\s\S]*?)\n {2}\}/)[1]
+  for (const nom of ['Zorglub', '', 'été', '日本', ...J.EXEMPLES.flatMap(([, l]) => l)]) {
+    const d = J.decorDe('piece3', nom)
+    assert.equal(d, J.decorDe('piece9', nom)); assert.ok(decors.includes(`\n    ${d}(g, a) {`), `${nom} → ${d} : ce décor n'existe pas`)
+    assert.ok(J.AMBIANCES[J.ambianceDe('piece3', nom)] && J.phraseDe('piece3', nom).length < 50, nom)
+  }
+})
+
+test('les exemples de notes ont leurs trois repères, et chaque bureau a ses idées', () => {
+  for (const i of J.IDEES) {
+    assert.ok(i.exemples.length >= 2 && i.ou.length, i.nom)
+    for (const e of i.exemples) {
+      // un exemple à trou n'est complet qu'une fois le texte collé (ou un document joint)
+      const a = J.trou(e), plein = a ? e.slice(0, a[0]) + 'Il était une fois' + e.slice(a[1]) : e
+      assert.deepEqual(J.reperes(plein), { quoi: true, surQuoi: true, attendu: true }, plein)
+      if (a) { assert.match(e.slice(...a), /^colle .* ici$/); assert.equal(J.reperes(e).surQuoi, false, e); assert.equal(J.reperes(e, true).surQuoi, true, e) }
+    }
+  }
+  for (const d of Object.keys(J.PHRASES)) assert.ok(J.ideesPour(d).slice(0, 2).every(i => i.ou.includes(d)), d)
+  assert.equal(J.ideesPour('etudes', ['apprendre'])[0].nom, 'Fichou')
+  assert.equal(J.ideesPour('inconnu').length, J.IDEES.length)
+  for (const c of J.CRITERES) assert.ok(!require('../embauche-donnees').estFloue(c), c)
 })
 
 test('chaque IA qui peut travailler a sa silhouette, et une phrase qui l\'explique', () => {

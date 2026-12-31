@@ -140,14 +140,16 @@ async function toutLire() {
   const r = racine(), etat = arbo.lireEtat(r)
   const t = await trouves(), choix = ia.lireChoix(r)
   const m = maison.lire(r)
-  const equipe = etat ? agents.lireEquipe(r, etat) : []
+  const equipe = etat ? agents.lireEquipe(r, etat) : [], carnet = taches.lireCarnet(r)
   return {
     version: app.getVersion(), racine: r, etat, equipe: equipe.map(c => ({
       ...c, id: idDe(c.zone, c.fichier),
       allure: m.allures[idDe(c.zone, c.fichier)] || maison.allureParDefaut(idDe(c.zone, c.fichier)),
       travaille: enCours.has(idDe(c.zone, c.fichier)),
+      notes: carnet.taches.filter(x => x.ok && x.zone === c.zone && x.fichier === c.fichier).length,
     })),
-    maison: m, jour: couts.duJour(taches.lireCarnet(r)),
+    phrases: Object.fromEntries((etat ? etat.pieces : []).map(p => [p.cle, arbo.phraseDe(r, p)])),
+    maison: m, jour: couts.duJour(carnet), notes: carnet.taches.filter(x => x.ok).length,
     nonLues: etat ? maison.lireCourrier(r).filter(l => !l.lue).map(l => ({ id: l.id, qui: idDe(l.zone, l.fichier) })) : [],
     passerelles: Object.keys(await passerelles()), // les noms seulement : la page ne voit aucun chemin
     iaNouvelles: Object.keys(t).filter(c => !choix.vues.includes(c)),
@@ -174,8 +176,8 @@ ipcMain.handle('openspace:ouvrirDoc', (_e, cle) => {
   if (c && c.doc.startsWith('https://')) shell.openExternal(c.doc)
 })
 
-// L'embauche. La zone est revérifiée contre .openspace.json : la page ne
-// désigne jamais un dossier, seulement une clé de zone qui doit exister.
+// L'embauche. Le bureau est revérifié contre .openspace.json : la page ne
+// désigne jamais un dossier, seulement la clé d'un bureau qui doit exister.
 ipcMain.handle('openspace:apercuAgent', async (_e, poste) => {
   const plan = agents.planifier(racine(), arbo.lireEtat(racine()), poste, await passerelles())
   if (!plan.ok) return plan
@@ -198,6 +200,7 @@ ipcMain.handle('openspace:apercu', (_e, reponses) => {
   return {
     racine: racine(),
     pieces: plan.pieces,
+    cles: plan.cles,
     fichiers: plan.fichiers.map(f => ({ chemin: f.chemin, contenu: f.bloc })),
   }
 })
@@ -213,7 +216,7 @@ ipcMain.handle('openspace:creer', (_e, reponses) => {
 ipcMain.handle('openspace:ouvrirDossier', () => shell.openPath(racine()))
 
 // ---------------------------------------------------------------------------
-//  L'open space : zones, décor, allures, souvenirs, réglages (voir maison.js)
+//  L'open space : bureaux, décor, allures, souvenirs, réglages (voir maison.js)
 // ---------------------------------------------------------------------------
 
 /** Une action qui écrit : elle rend toujours un résultat, jamais une erreur brute. */
@@ -226,6 +229,7 @@ const sur = (canal, action) => ipcMain.handle(canal, async (_e, ...args) => {
 })
 
 sur('openspace:ajouterPiece', (nom, description) => arbo.ajouterPiece(racine(), textes(nom), textes(description)))
+sur('openspace:modifierPiece', (zone, b) => arbo.modifierPiece(racine(), textes(zone), b))
 sur('openspace:fermerPiece', zone => {
   if (equipeActuelle().some(c => c.zone === textes(zone))) return { ok: false, raison: 'habitee' }
   return arbo.fermerPiece(racine(), textes(zone))
@@ -280,7 +284,7 @@ sur('openspace:ouvrirLien', async (id, url) => {
 
 const textes = v => typeof v === 'string' ? v : ''
 
-// Plusieurs collègues peuvent travailler en même temps, mais un seul par zone :
+// Plusieurs collègues peuvent travailler en même temps, mais un seul par bureau :
 // ainsi, un fichier créé est toujours attribué au bon.
 const MAX_EN_MEME_TEMPS = 3
 const enCours = new Map() // id → { zone, arreter }
@@ -499,7 +503,7 @@ ipcMain.handle('openspace:reembaucher', (_e, zone, archive) => {
   return r.ok ? { ...r, equipe: equipeActuelle() } : r
 })
 
-// Le dossier du chantier d'une zone (là où le collègue a rangé son travail)
+// Le dossier d'un bureau (là où le collègue a rangé son travail)
 ipcMain.handle('openspace:ouvrirChantier', (_e, zone) => {
   const piece = (arbo.lireEtat(racine())?.pieces || []).find(p => p.cle === textes(zone))
   if (piece) shell.openPath(arbo.dansRacine(racine(), piece.dossier))

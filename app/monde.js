@@ -3,9 +3,9 @@
 // vraie heure, et le temps qu'il fait suit la vraie saison.
 ;(function () {
   'use strict'
-  const T = window.THREE, O = window.Outils, M = window.Meubles, J = window.Jeu
+  const T = window.THREE, O = window.Outils, M = window.Meubles, J = window.Jeu, F = window.Foret
   const { couleur, matiere, maille, boite, cyl, boule, groupe, geoTour, geoCyl, geoBoule, geoTore, geoBoite, lueur, ombrePied, hasard, melange, douceur, rebond, jeter } = O
-  const { L, H, P } = M
+  const { L, H, P } = M, solY = F.solY
   const PAS_X = L + 0.16, PAS_Y = H + 0.18
 
   // L'ordre dans lequel l'open space pousse : [colonne, étage]. Jamais de trou.
@@ -52,7 +52,6 @@
     const k = Math.min(1, (h - 13) / 2) * Math.min(1, (24 - h) / 2)
     return Math.min(24, h + d * k)
   }
-  const TERRES = { hiver: '#e9eef8', printemps: '#a9c78f', ete: '#93b878', automne: '#c4a868' }
   let ciel = null
   const matCiel = new T.MeshBasicMaterial({ toneMapped: false })
   const matLoin = [0, 1, 2].map(() => new T.MeshBasicMaterial({ toneMapped: false }))
@@ -73,6 +72,7 @@
     matCiel.color.copy(haut.clone().lerp(bas, 0.5).convertSRGBToLinear())
     matLoin.forEach((m, n) => m.color.copy(loin.clone().lerp(bas, 0.62 - n * 0.26).convertSRGBToLinear()))
     if (refs.etoiles) refs.etoiles.material.opacity = nuit * 0.9
+    if (refs.fenetres) refs.fenetres.opacity = Math.max(0, nuit - 0.25) * 0.62
     if (refs.astre) {
       const t = nuit > 0.5
       refs.astre.material.color.copy(couleur(t ? '#fdf0d0' : '#fff6da')); refs.haloAstre.material.opacity = t ? 0.28 : 0.16
@@ -84,40 +84,21 @@
   // ---------------------------------------------------------------------------
   //  Dehors
   // ---------------------------------------------------------------------------
-  function sapin(parent, x, z, t, neigeux, guirlande) {
-    const g = groupe(x, solY(x, z) - 0.05, z, parent); g.scale.setScalar(t)
-    ombrePied(2.8, 2.6, 0, 0, g, 0.32, 0.08)
-    cyl(0.13, 0.17, 0.5, '#7a5140', 0, 0, 0, g)
-    const a = groupe(0, 0, 0, g); a.userData.balance = 0.008
-    const vert = saison() === 'automne' ? '#7d8a5c' : '#4f7a6c'
-    for (let i = 0; i < 4; i++) {
-      const r = 0.95 - i * 0.2, y = 0.36 + i * 0.55
-      maille(geoTour([[0, 0.85], [r * 0.3, 0.55], [r * 0.72, 0.18], [r, 0], [r * 0.86, -0.05], [0, 0.02]], 22, 22), matiere(vert), 0, y, 0, a)
-      if (neigeux) maille(geoTour([[0, 0.93], [r * 0.32, 0.64], [r * 0.6, 0.39], [r * 0.7, 0.27], [r * 0.6, 0.24], [r * 0.3, 0.3]], 22, 22), matiere('#f7f9ff', { lueur: 0.06 }), 0, y + 0.01, 0, a, false)
-    }
-    if (guirlande) for (let i = 0; i < 26; i++) {
-      const k = i / 26, an = i * 1.15, r = 0.97 - k * 0.78
-      const b = boule(0.045, ['#ffd27a', '#ff9d7a', '#ffe9b8'][i % 3], Math.cos(an) * r, 0.42 + k * 2.0, Math.sin(an) * r, a, { lueur: 1.7 }); b.castShadow = false
-    }
-    return g
-  }
-  const RAYON = 46
-  /** La hauteur de la colline à cet endroit. */
-  const solY = (x, z) => Math.sqrt(Math.max(1, RAYON * RAYON - x * x - z * z)) - RAYON
-
+  const COLLINES = [[0, -20, -14, -46, 19, 0.75], [0, 19, -15, -48, 21, 0.7], [1, -4, -16.5, -38, 18, 0.8], [1, 26, -14, -36, 15, 0.8], [2, -23, -13, -29, 13, 0.8], [2, 15, -14.4, -28, 13, 0.75]]
   function dehors() {
     if (exterieur) jeter(exterieur)
     exterieur = groupe(0, 0, 0, scene)
     const s = saison(), hiver = s === 'hiver'
-    const terre = maille(O.garder('terre', () => new T.SphereGeometry(RAYON, 96, 64, 0, Math.PI * 2, 0, 0.75)), matiere(TERRES[s]), 0, -RAYON - 0.02, 0, exterieur, false)
-    terre.receiveShadow = true
-    // les collines au loin : trois silhouettes, rien de plus
-    for (const [i, x, y, z, r, a] of [[0, -20, -14, -46, 19, 0.75], [0, 19, -15, -48, 21, 0.7], [1, -4, -16.5, -38, 18, 0.8], [1, 26, -14, -36, 15, 0.8], [2, -23, -13, -29, 13, 0.8], [2, 15, -14.4, -28, 13, 0.75]]) {
+    // les abords dépendent de la largeur de l'immeuble : le sol est plat dessous, et la colline commence après
+    const { x0, x1 } = etendue()
+    const fete = (() => { const d = new Date(); return (d.getMonth() === 11) || (d.getMonth() === 0 && d.getDate() < 7) })() && hiver
+    F.planter(exterieur, { x0, x1, saison: s, fete })
+    // les collines au loin : quelques silhouettes, et des arbres sur les crêtes
+    for (const [i, x, y, z, r, a] of COLLINES) {
       const c = new T.Mesh(geoBoule(1, 48), matLoin[i]); c.scale.set(r * 1.25, r * a, r * 0.4); c.position.set(x, y, z); exterieur.add(c)
     }
-    // la ville, tout au loin : quelques silhouettes entre deux collines
-    const ville = hasard('ville')
-    for (let i = 0; i < 13; i++) { const x = -15 + i * 2.5 + ville() * 0.9, h = 3.4 + ville() * 5.2 * (1 - Math.abs(i - 6) / 11); const t = new T.Mesh(geoBoite(1.5 + ville() * 0.9, h, 0.6, 0.06), matLoin[0]); t.position.set(x, -0.6 + h / 2, -44); exterieur.add(t) }
+    F.lisiere(exterieur, matLoin, COLLINES)
+    refs.fenetres = F.ville(exterieur, matLoin[0])
     const r = hasard('etoiles'), pos = []
     for (let i = 0; i < 240; i++) pos.push((r() - 0.5) * 92, 3 + r() * 34, -44 - r() * 6)
     const ge = new T.BufferGeometry(); ge.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
@@ -125,12 +106,7 @@
     refs.astre = new T.Mesh(geoBoule(1.25, 32), new T.MeshBasicMaterial({ toneMapped: false })); exterieur.add(refs.astre)
     refs.haloAstre = lueur('#ffe9bd', 11, 0.3, exterieur)
 
-    // les abords dépendent de la largeur de l'immeuble
-    const { x0, x1 } = etendue()
     const hz = hasard('foret')
-    const fete = (() => { const d = new Date(); return (d.getMonth() === 11) || (d.getMonth() === 0 && d.getDate() < 7) })() && hiver
-    ;[[x0 - 2.1, -1.7, 1.12, 0], [x0 - 4.1, -3.4, 1.4, 0], [x0 - 3.4, 0.6, 0.78, 0], [x1 + 2.3, -2.2, 1.3, 0], [x1 + 4.4, -0.8, 1.02, 0], [x1 + 1.9, 1.05, 0.86, 1], [x0 - 6.7, -1.4, 1.1, 0], [x1 + 7, -3.4, 1.5, 0], [x0 - 9, -5, 1.6, 0], [x1 + 9.6, -1.8, 1.2, 0]]
-      .forEach(([x, z, t, f]) => sapin(exterieur, x, z, t * (0.94 + hz() * 0.12), hiver, f && fete))
     // le chemin, la boîte aux lettres, la lanterne
     for (let i = 0; i < 7; i++) { const x = -0.4 - i * 0.42 + Math.sin(i * 1.3) * 0.12, z = 2.75 + i * 0.62; const d = maille(geoCyl(0.32, 0.34, 0.07, 18), matiere(hiver ? '#c3bfd0' : '#cdbda6'), x, solY(x, z) + 0.015, z, exterieur); d.scale.set(1 + hz() * 0.25, 1, 0.72) }
     const bx = x0 - 0.75, bz = 2.75, b = groupe(bx, solY(bx, bz), bz, exterieur); b.rotation.y = 0.5
@@ -222,7 +198,7 @@
     const t = new T.Mesh(O.garder('plan1', () => new T.PlaneGeometry(1, 1)), new T.MeshBasicMaterial({ transparent: true, toneMapped: false, depthWrite: false, map: O.toile(1024, 254, (c, L, HH) => {
       c.font = '600 168px "Sitka Text", "Palatino Linotype", Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffffff'; c.fillText('OpenSpace', L / 2, HH / 2 + 2)
     }) })); t.scale.set(l, h, 1); t.position.set(0, 0.3 + h / 2, 0.068); t.renderOrder = 3; g.add(t); refs.enseigne = t.material; t.userData.vivant = true
-    refs.haloEnseigne = lueur('#ffc987', 1, 0.2, g, 0, 0.72, 0.1); refs.haloEnseigne.scale.set(l * 1.4, 2.1, 1)
+    refs.haloEnseigne = lueur('#ffc987', 1, 0.2, g, 0, 0.72, 0.1); refs.haloEnseigne.scale.set(l * 1.4, 2.1, 1); refs.haloEnseigne.material.depthTest = false // sinon il traverse l'enseigne, et n'en éclaire que la moitié
   }
 
   /** L'enveloppe de l'immeuble et son toit-terrasse : refaits dès qu'il change de forme. */
@@ -318,7 +294,7 @@
   }
 
   /**
-   * Dessine l'open space. d = { pieces:[{cle}], ambiances, souvenirs, reste, courrier }.
+   * Dessine l'open space. d = { pieces:[{cle, nom}], ambiances, souvenirs, reste, courrier }.
    * Seules les zones qui ont changé sont refaites ; les nouvelles poussent.
    */
   function definir(d) {
@@ -340,12 +316,13 @@
       const voulues = new Set(['foyer', ...d.pieces.map(p => p.cle)])
       for (const [cle, p] of pieces) if (!voulues.has(cle)) { jeter(p.g); pieces.delete(cle) }
       d.pieces.slice(0, PLANS.length).forEach((q, i) => {
-        const [x, y] = PLANS[i], a = (d.ambiances && d.ambiances[q.cle]) || J.AMBIANCE_DEPART[q.cle] || Object.keys(J.AMBIANCES)[(i * 2) % 6]
-        const signature = [x, y, a].join(), la = pieces.get(q.cle)
+        const [x, y] = PLANS[i], a = (d.ambiances && d.ambiances[q.cle]) || J.ambianceDe(q.cle, q.nom), decor = J.decorDe(q.cle, q.nom)
+        const signature = [x, y, a, decor].join(), la = pieces.get(q.cle)
         if (la && la.signature === signature) return
         if (la) { for (const u of collegues.values()) if (u.zone === q.cle) la.g.remove(u.l.g); jeter(la.g) }
-        const p = construirePiece(q.cle, x, y, J.AMBIANCES[a], g => M.piece(g, q.cle, J.AMBIANCES[a], matCiel, matLoin[2]))
-        pieces.set(q.cle, { ...p, x, y, cle: q.cle, ambiance: a, signature, ne: la || premiere ? -9 : temps, bureaux: [] })
+        const p = construirePiece(q.cle, x, y, J.AMBIANCES[a], g => M.piece(g, decor, J.AMBIANCES[a], matCiel, matLoin[2]))
+        // un bureau qui arrive pousse du sol ; un bureau dont les meubles changent rebondit
+        pieces.set(q.cle, { ...p, x, y, cle: q.cle, ambiance: a, decor, signature, ne: premiere || (la && la.decor === decor) ? -9 : temps - (la ? 0.45 : 0), bureaux: [] })
         for (const u of collegues.values()) if (u.zone === q.cle) p.g.add(u.l.g)
       })
     }
@@ -577,6 +554,7 @@
     if (refs.radio) refs.radio.rotation.z = etat.musique ? Math.sin(t * 5.2) * 0.022 : 0
     const plein = refs.allume === undefined ? 1 : refs.allume
     monde.traverse(o => { if (o.userData.plein) o.material.opacity = o.userData.plein * plein; else if (o.userData.balance) o.rotation.z = Math.sin(t * 0.9 + o.id) * o.userData.balance })
+    if (!etat.calme) F.souffler(t * 0.95)
     if (guide) vivre(guide, t, dt)
     for (const u of collegues.values()) vivre(u, t, dt)
     if (essai) essai.animer(t, dt)

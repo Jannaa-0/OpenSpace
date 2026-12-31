@@ -23,7 +23,9 @@ const NOMS_DOSSIERS = {
   emploi: 'Recherche d\'emploi',
 }
 
-const RESERVES = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i
+const RESERVES = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$|^claude\.md$/i
+const MAX_PIECES = 12
+const MAX_PRECISION = 160
 
 // ---------------------------------------------------------------------------
 //  Nettoyage des réponses
@@ -49,6 +51,31 @@ function nomDossierSur(v) {
   return nom
 }
 
+/** Le dossier d'un bureau : « Jardin : nord/sud » devient « Jardin - nord - sud ». Rien de caché, rien de réservé. */
+function dossierDe(nom) {
+  const d = nomDossierSur(ligne(nom, MAX_AUTRE).replace(/\s*[/\\|:]+\s*/g, ' - ').replace(/^[\s-]+|[\s-]+$/g, ''))
+  return d && !d.startsWith('.') ? d : null
+}
+const memeDossier = (a, b) => a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase()
+/** Un bureau connu garde sa clé (donc son décor) ; les autres en reçoivent une nouvelle. */
+function cleDe(dossier, prises) {
+  const connue = Object.entries(NOMS_DOSSIERS).find(([c, d]) => memeDossier(d, dossier) && !prises.includes(c))
+  if (connue) return connue[0]
+  let n = 1
+  while (prises.includes('piece' + n)) n++
+  return 'piece' + n
+}
+/** Les bureaux tapés librement à l'arrivée : des noms sûrs, sans doublon, douze au plus. */
+function bureauxSurs(v) {
+  const liste = []
+  v.slice(0, 60).forEach((b, rang) => {
+    const o = b && typeof b === 'object' ? b : {}, dossier = dossierDe(o.nom)
+    if (!dossier || liste.length >= MAX_PIECES || liste.some(x => memeDossier(x.dossier, dossier))) return
+    liste.push({ rang, cle: cleDe(dossier, liste.map(x => x.cle)), nom: ligne(o.nom, MAX_AUTRE), dossier, description: ligne(o.description, 200) })
+  })
+  return liste
+}
+
 const parmi = (liste, v) => liste.some(([cle]) => cle === v) ? v : ''
 const cochees = (liste, v) =>
   Array.isArray(v) ? liste.map(([cle]) => cle).filter(cle => v.includes(cle)) : []
@@ -56,14 +83,19 @@ const cochees = (liste, v) =>
 /** Revalide tout ce qui vient de la page. Renvoie des réponses propres. */
 function normaliser(brut) {
   const r = brut && typeof brut === 'object' ? brut : {}
-  const chantiers = cochees(CHANTIERS, r.chantiers)
+  // deux façons de répondre : des bureaux tapés librement, ou (avant la 3.1) des cases cochées
+  const bureaux = Array.isArray(r.bureaux) ? bureauxSurs(r.bureaux) : null
+  const chantiers = bureaux ? [] : cochees(CHANTIERS, r.chantiers)
   const descriptions = {}
   const source = r.descriptions && typeof r.descriptions === 'object' ? r.descriptions : {}
   for (const cle of chantiers) descriptions[cle] = ligne(source[cle], 200)
+  for (const b of bureaux || []) descriptions[b.cle] = b.description
 
   return {
     prenom: ligne(r.prenom, 40),
     niveau: parmi(NIVEAUX, r.niveau),
+    precision: ligne(r.precision, MAX_PRECISION),
+    bureaux,
     chantiers,
     chantierAutre: chantiers.includes('autre') ? ligne(r.chantierAutre, MAX_AUTRE) : '',
     descriptions,
@@ -73,8 +105,9 @@ function normaliser(brut) {
   }
 }
 
-/** La liste des zones : clé, nom affiché, nom du dossier. Sans doublon. */
+/** La liste des bureaux : clé, nom affiché, nom du dossier. Sans doublon. */
 function pieces(r) {
+  if (r.bureaux) return r.bureaux.map(({ cle, nom, dossier }) => ({ cle, nom, dossier }))
   const vus = new Set()
   const liste = []
   for (const cle of r.chantiers) {
@@ -109,7 +142,8 @@ function blocProfil(r) {
   if (r.prenom) lignes.push(`- Je m'appelle ${r.prenom}.`)
   if (r.niveau) lignes.push(`- ${PHRASE_NIVEAU[r.niveau]}`)
   if (r.style) lignes.push(`- ${PHRASE_STYLE[r.style]}`)
-  const p = r.pieces || pieces(r) // les zones ajoutées après l'accueil comptent aussi
+  if (r.precision) lignes.push(`- À savoir : ${r.precision}`)
+  const p = r.pieces || pieces(r) // les bureaux ajoutés après l'accueil comptent aussi
   if (p.length) {
     lignes.push(`- Mes chantiers : ${p.map(x => x.nom).join(', ')}. ` +
       'Chacun a son dossier ici, avec son propre CLAUDE.md.')
@@ -118,6 +152,9 @@ function blocProfil(r) {
 
   return [PROFIL[0], '## Qui je suis', ...lignes, PROFIL[1]].join('\n')
 }
+
+/** Un bureau remis en place sans nouvelle phrase garde celle qui était déjà dans son dossier. */
+const garderPhrase = (existant, description) => !description && existant.includes(CHANTIER[0])
 
 function blocChantier(piece, description) {
   return [
@@ -156,6 +193,7 @@ function planifier(brut) {
       chemin: path.join(piece.dossier, 'CLAUDE.md'),
       bloc: blocChantier(piece, r.descriptions[piece.cle]),
       reperes: CHANTIER,
+      sansPhrase: !r.descriptions[piece.cle],
     })
   }
   const etat = {
@@ -163,11 +201,15 @@ function planifier(brut) {
     prenom: r.prenom,
     niveau: r.niveau,
     style: r.style,
+    precision: r.precision,
     pieces: p,
     aides: r.aides,
     aideAutre: r.aideAutre,
   }
-  return { reponses: r, pieces: p, fichiers, etat }
+  // pour chaque bureau tapé, sa clé ; rien si son nom ne peut pas servir (vide, en double…)
+  const cles = []
+  for (const b of r.bureaux || []) { while (cles.length < b.rang) cles.push(''); cles.push(b.cle) }
+  return { reponses: r, pieces: p, cles, fichiers, etat }
 }
 
 /** Un chemin garanti à l'intérieur de la racine, sinon une erreur. */
@@ -191,6 +233,7 @@ function creer(racine, brut, jour) {
     fs.mkdirSync(path.dirname(cible), { recursive: true })
     const existe = fs.existsSync(cible)
     const avant = existe ? fs.readFileSync(cible, 'utf8') : ''
+    if (f.sansPhrase && garderPhrase(avant, '')) { fait.push({ chemin: f.chemin, action: 'gardé' }); continue }
     fs.writeFileSync(cible, fusionner(avant, f.bloc, f.reperes), 'utf8')
     fait.push({ chemin: f.chemin, action: existe ? 'complété' : 'créé' })
   }
@@ -211,8 +254,6 @@ function lireEtat(racine) {
   }
 }
 
-const MAX_PIECES = 12
-
 const ecrireEtat = (racine, etat) =>
   fs.writeFileSync(dansRacine(racine, FICHIER_ETAT), JSON.stringify(etat, null, 2), 'utf8')
 
@@ -223,27 +264,58 @@ function ecrireBloc(racine, chemin, bloc, reperes) {
   fs.writeFileSync(cible, fusionner(avant, bloc, reperes), 'utf8')
 }
 
-/** Installe une zone : un dossier, son CLAUDE.md, et une ligne dans le profil. */
+/** Installe un bureau : un dossier, son CLAUDE.md, et une ligne dans le profil. */
 function ajouterPiece(racine, nom, description) {
   const etat = lireEtat(racine)
   if (!etat) return { ok: false, raison: 'etat' }
   if (etat.pieces.length >= MAX_PIECES) return { ok: false, raison: 'plein' }
-  const dossier = nomDossierSur(nom)
-  if (!dossier || dossier.startsWith('.')) return { ok: false, raison: 'nom' }
-  if (etat.pieces.some(p => p.dossier.toLowerCase() === dossier.toLowerCase())) return { ok: false, raison: 'existe' }
-  // une zone connue garde sa clé (donc son décor) ; les autres en reçoivent une nouvelle
-  const connue = Object.entries(NOMS_DOSSIERS).find(([c, d]) => d.toLowerCase() === dossier.toLowerCase() && !etat.pieces.some(p => p.cle === c))
-  let n = 1
-  while (etat.pieces.some(p => p.cle === 'piece' + n)) n++
-  const piece = { cle: connue ? connue[0] : 'piece' + n, nom: dossier, dossier }
+  const dossier = dossierDe(nom)
+  if (!dossier) return { ok: false, raison: 'nom' }
+  if (etat.pieces.some(p => memeDossier(p.dossier, dossier))) return { ok: false, raison: 'existe' }
+  const piece = { cle: cleDe(dossier, etat.pieces.map(p => p.cle)), nom: ligne(nom, MAX_AUTRE), dossier }
   etat.pieces.push(piece)
-  ecrireBloc(racine, path.join(dossier, 'CLAUDE.md'), blocChantier(piece, ligne(description, 200)), CHANTIER)
+  const fiche = path.join(dossier, 'CLAUDE.md'), phrase = ligne(description, 200), deja = dansRacine(racine, fiche)
+  if (!garderPhrase(fs.existsSync(deja) ? fs.readFileSync(deja, 'utf8') : '', phrase)) ecrireBloc(racine, fiche, blocChantier(piece, phrase), CHANTIER)
   ecrireBloc(racine, 'CLAUDE.md', blocProfil(etat), PROFIL)
   ecrireEtat(racine, etat)
   return { ok: true, piece, etat }
 }
 
-/** Ferme une zone : elle quitte l'open space, son dossier et ses fichiers restent. */
+/** La phrase d'un bureau, relue dans son CLAUDE.md (on a pu aussi la changer à la main). */
+function phraseDe(racine, piece) {
+  try {
+    const t = fs.readFileSync(dansRacine(racine, path.join(piece.dossier, 'CLAUDE.md')), 'utf8')
+    const m = t.slice(Math.max(0, t.indexOf(CHANTIER[0])), t.indexOf(CHANTIER[1])).match(PHRASE)
+    return m && m[1].trim() !== 'à préciser.' ? ligne(m[1], 200) : ''
+  } catch { return '' }
+}
+const PHRASE = /^Ce que j'y fais : (.*)$/m
+
+/** Change le nom affiché ou la phrase d'un bureau. Son dossier garde son nom : aucun fichier ne bouge. */
+function modifierPiece(racine, cle, brut) {
+  const etat = lireEtat(racine), piece = etat && etat.pieces.find(p => p.cle === cle)
+  if (!piece) return { ok: false, raison: 'bureau' }
+  const b = brut && typeof brut === 'object' ? brut : {}
+  const nom = typeof b.nom === 'string' ? ligne(b.nom, MAX_AUTRE) : piece.nom
+  if (!dossierDe(nom)) return { ok: false, raison: 'nom' }
+  if (etat.pieces.some(p => p !== piece && p.nom.toLowerCase() === nom.toLowerCase())) return { ok: false, raison: 'existe' }
+  const phrase = typeof b.description === 'string' ? ligne(b.description, 200) : phraseDe(racine, piece)
+  piece.nom = nom
+  // deux lignes changent, le reste du bloc (complété à la main, peut-être) reste tel quel
+  const fiche = path.join(piece.dossier, 'CLAUDE.md'), cible = dansRacine(racine, fiche)
+  const t = fs.existsSync(cible) ? fs.readFileSync(cible, 'utf8') : '', i = t.indexOf(CHANTIER[0]), j = t.indexOf(CHANTIER[1])
+  let bloc = blocChantier(piece, phrase)
+  if (i >= 0 && j > i && PHRASE.test(t.slice(i, j)) && /^## Chantier : .*$/m.test(t.slice(i, j))) {
+    const [titre, dit] = bloc.split('\n').slice(1)
+    bloc = t.slice(i, j).replace(/^## Chantier : .*$/m, () => titre).replace(PHRASE, () => dit) + CHANTIER[1]
+  }
+  ecrireBloc(racine, fiche, bloc, CHANTIER)
+  ecrireBloc(racine, 'CLAUDE.md', blocProfil(etat), PROFIL)
+  ecrireEtat(racine, etat)
+  return { ok: true, piece, phrase }
+}
+
+/** Retire un bureau : il quitte l'open space, son dossier et ses fichiers restent. */
 function fermerPiece(racine, cle) {
   const etat = lireEtat(racine)
   const piece = etat && etat.pieces.find(p => p.cle === cle)
@@ -254,7 +326,7 @@ function fermerPiece(racine, cle) {
   return { ok: true, etat, dossier: piece.dossier }
 }
 
-/** Change le prénom, le niveau ou la façon d'expliquer, sans toucher aux zones. */
+/** Change le prénom, le niveau ou la façon d'expliquer, sans toucher aux bureaux. */
 function modifierProfil(racine, brut) {
   const etat = lireEtat(racine)
   if (!etat) return { ok: false, raison: 'etat' }
@@ -262,13 +334,14 @@ function modifierProfil(racine, brut) {
   if (typeof b.prenom === 'string') etat.prenom = ligne(b.prenom, 40)
   if (parmi(NIVEAUX, b.niveau)) etat.niveau = b.niveau
   if (parmi(STYLES, b.style)) etat.style = b.style
+  if (typeof b.precision === 'string') etat.precision = ligne(b.precision, MAX_PRECISION)
   ecrireBloc(racine, 'CLAUDE.md', blocProfil(etat), PROFIL)
   ecrireEtat(racine, etat)
   return { ok: true, etat }
 }
 
 module.exports = {
-  ajouterPiece, fermerPiece, modifierProfil, MAX_PIECES,
+  ajouterPiece, modifierPiece, phraseDe, fermerPiece, modifierProfil, MAX_PIECES,
   normaliser, pieces, planifier, creer, lireEtat, fusionner, nomDossierSur,
   dansRacine, PROFIL, CHANTIER, FICHIER_ETAT,
 }

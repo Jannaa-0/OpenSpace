@@ -14,7 +14,7 @@ test('équipe vide : Clawd ne dit rien (c\'est l\'accueil qui guide)', () => {
   assert.deepEqual(D.observer({ pieces: PIECES, equipe: [], maintenant: MAINTENANT }), [])
 })
 
-test('une zone vide est signalée, avec son panneau « poste à pourvoir »', () => {
+test('un bureau vide est signalé, avec son panneau « poste à pourvoir »', () => {
   const o = D.observer({ pieces: PIECES, equipe: [col('Rédac', 'Rédiger des textes courts')], maintenant: MAINTENANT })
   assert.deepEqual(cles(o), ['vide'])
   assert.equal(o[0].zone, 'travail')
@@ -43,7 +43,7 @@ test('4 collègues dans une zone, une autre vide → ça déborde', () => {
   const o = D.observer({ pieces: PIECES, equipe: [...eq, col('Vérif', 'Vérifier le travail')], maintenant: MAINTENANT })
   const d = o.find(x => x.cle === 'deborde')
   assert.ok(d)
-  assert.match(d.texte, /5 collègues dans la zone Études \(elle est pleine\), et personne dans la zone Travail/)
+  assert.match(d.texte, /5 collègues au bureau « Études » \(il est plein\), et personne au bureau « Travail »/)
 })
 
 test('il dort : 14 jours sans rien, depuis l\'embauche ou la dernière tâche', () => {

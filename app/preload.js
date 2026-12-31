@@ -13,7 +13,7 @@ contextBridge.exposeInMainWorld('claude', {
 // Chaque nom correspond à une action de main.js, et à elle seule : la page ne
 // peut pas inventer un canal.
 const ACTIONS = [
-  'etat', 'apercu', 'creer', 'ouvrirDossier', 'ajouterPiece', 'fermerPiece',
+  'etat', 'apercu', 'creer', 'ouvrirDossier', 'ajouterPiece', 'modifierPiece', 'fermerPiece',
   'profil', 'regler', 'decorer', 'habiller', 'decouvrir', 'courrier',
   'lettre', 'choisirDocument', 'ouvrirFichier', 'poster', 'arreter', 'comparer',
   'avis', 'depenses', 'diagnostic', 'ouvrirChantier', 'ficheCollegue', 'corrigerFiche',

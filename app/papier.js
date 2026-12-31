@@ -4,6 +4,9 @@
   'use strict'
   const $ = id => document.getElementById(id)
 
+  /** La typographie française : jamais un « ? » ou un « : » tout seul en début de ligne. */
+  const typo = t => t.replace(/ (?=[?!:;»])/g, '\u00a0').replace(/« /g, '«\u00a0')
+
   /** el('p.classe', { onclick, … }, enfants…) */
   function el(quoi, attributs, ...enfants) {
     const [balise, ...classes] = quoi.split('.')
@@ -17,7 +20,7 @@
       else if (k in e && !['list', 'type', 'role', 'for'].includes(k)) e[k] = v
       else e.setAttribute(k, v === true ? '' : v)
     }
-    for (const x of enfants.flat(9)) if (x !== null && x !== undefined && x !== false) e.append(x)
+    for (const x of enfants.flat(9)) if (x !== null && x !== undefined && x !== false) e.append(typeof x === 'string' && balise !== 'pre' && balise !== 'code' ? typo(x) : x)
     return e
   }
 
@@ -126,5 +129,5 @@
     return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })
   }
 
-  window.Papier = { $, el, icone, bouton, rond, choix, champ, texte, mettreEnPage, nombre, tasses, dollars, duree, quand }
+  window.Papier = { $, el, icone, bouton, rond, choix, champ, texte, mettreEnPage, nombre, tasses, dollars, duree, quand, typo }
 })()

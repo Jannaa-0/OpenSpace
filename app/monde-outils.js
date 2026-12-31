@@ -194,6 +194,7 @@
       let n = 0, ni = 0
       for (const x of l) { const c = x.geometry.attributes.position.count; n += c; ni += x.geometry.index ? x.geometry.index.count : c }
       const P = new Float32Array(n * 3), N = new Float32Array(n * 3), U = new Float32Array(n * 2), I = new Uint32Array(ni)
+      const C = l[0].material.vertexColors ? new Float32Array(n * 3).fill(1) : null // ce qui est colorié le reste
       const m = new T.Matrix4(), mn = new T.Matrix3(), v = new T.Vector3()
       let k = 0, j = 0
       for (const x of l) {
@@ -203,6 +204,7 @@
           v.fromBufferAttribute(a.position, i).applyMatrix4(m).toArray(P, (k + i) * 3)
           v.fromBufferAttribute(a.normal, i).applyMatrix3(mn).normalize().toArray(N, (k + i) * 3)
           if (a.uv) { U[(k + i) * 2] = a.uv.getX(i); U[(k + i) * 2 + 1] = a.uv.getY(i) }
+          if (C && a.color) { C[(k + i) * 3] = a.color.getX(i); C[(k + i) * 3 + 1] = a.color.getY(i); C[(k + i) * 3 + 2] = a.color.getZ(i) }
         }
         if (g.index) for (let i = 0; i < g.index.count; i++) I[j++] = g.index.getX(i) + k
         else for (let i = 0; i < c; i++) I[j++] = i + k
@@ -210,7 +212,7 @@
         if (!(g.userData && g.userData.partage)) g.dispose()
       }
       const g = new T.BufferGeometry()
-      g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('normal', new T.BufferAttribute(N, 3)); g.setAttribute('uv', new T.BufferAttribute(U, 2)); g.setIndex(new T.BufferAttribute(I, 1))
+      g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('normal', new T.BufferAttribute(N, 3)); g.setAttribute('uv', new T.BufferAttribute(U, 2)); if (C) g.setAttribute('color', new T.BufferAttribute(C, 3)); g.setIndex(new T.BufferAttribute(I, 1))
       const s = new T.Mesh(g, l[0].material); s.castShadow = l[0].castShadow; s.receiveShadow = l[0].receiveShadow
       racine.add(s)
     }

@@ -20,7 +20,7 @@
     ['crayon', 'Un crayon'], ['echarpe', 'Une écharpe'], ['bonnet', 'Un bonnet'],
   ]
 
-  // Les ambiances d'une zone : le mur du fond, le tapis, le bois.
+  // Les ambiances d'un bureau : le mur du fond, le tapis, le bois.
   const AMBIANCES = {
     miel:   { nom: 'Ocre',   mur: '#e3c18c', motif: '#d2a669', dessin: 'bicolore',  tapis: '#b8674e', bois: '#a5764d' },
     sauge:  { nom: 'Sauge',  mur: '#b2c3a7', motif: '#98ae8c', dessin: 'panneaux',  tapis: '#d9bb82', bois: '#96694a' },
@@ -31,10 +31,51 @@
   }
   const AMBIANCE_DEPART = { etudes: 'sauge', travail: 'brume', perso: 'rose', emploi: 'miel', autre: 'nuit' }
 
+  const sansAccent = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  const empreinte = s => { let h = 7; for (const c of sansAccent(s)) h = (h * 31 + c.codePointAt(0)) >>> 0; return h }
+
+  // Un bureau se meuble selon le nom qu'on lui donne : « Guitare » fait arriver une
+  // guitare. Quelques mots reconnus, sans IA ; le premier décor qui convient gagne.
+  const MOTS = [
+    ['code', /\b(jeux? videos?|gaming)/],
+    ['musique', /\b(musi|guitar|piano|chant|chanson|batterie|violon|orchestr|concert|podcast|radio|album|dj\b|rap\b)/],
+    ['atelier', /\b(dessin|peint|aquarel|photo|video|film|montage|youtube|design|illustr|coutur|tricot|crochet|brico|maquett|poterie|bijou|deco|travaux|renov|menuis|jeux? de (societe|role|plateau|carte))/],
+    ['code', /\b(cod(e|er|age)\b|program|dev\b|develop|sites?\b|web|applis?\b|application|app\b|logiciel|jeux?\b|python|java|robot|arduino|electroni|serveur|reseau|cyber|hack|pentest|ctf|informatiq|linux|donnees|data|ia\b)/],
+    ['ecriture', /\b(roman|livre|blog|nouvelles?\b|poe[ms]|scenario|journal|article|newsletter|redac|ecri[rtv]|memoire|these\b|biograph|bd\b|manga)/],
+    ['emploi', /\b(voyage|vacances|road ?trip|week-?end|demenag|emploi|candidat|cv\b|recrut|entretien|jobs?\b|cherch|trouver)/],
+    ['vie', /\b(maison|famill|enfant|bebe|cuisin|recett|repas|jardin|potager|plante|sante|sport|courses?\b|courir|muscu|yoga|foot|velo|bien-etre|mariage|anniv|noel|appart|chien|chats?\b|anima)/],
+    ['etudes', /\b(cours\b|etud|ecole|college|lycee|fac\b|univ|bts|but\b|licence|master|bac\b|exam|revis|concours|math|physi|histoire|geo|chimi|bio|philo|anglais|espagnol|allemand|italien|langue|formation|devoir|permis|droit|medecin|soutenance)/],
+    ['travail', /\b(travail|boulot|entrepris|client|reunion|stage|alternance|societe|freelance|metier|factur|compta|admin|impot|papier|paperass|banque|budget|assuranc|gestion|equipe|mail)/],
+  ]
+  const MURS = { code: ['nuit', 'brume'], musique: ['ecorce', 'nuit'], atelier: ['rose', 'miel'], ecriture: ['sauge', 'ecorce'], vie: ['miel', 'sauge'], emploi: ['brume', 'miel'], etudes: ['sauge', 'brume'], travail: ['brume', 'sauge'], perso: ['rose', 'ecorce'], autre: ['nuit', 'rose'] }
+  /** Ce qui meuble un bureau. Le même nom donne toujours le même décor. */
+  function decorDe(cle, nom) {
+    if (cle !== 'autre' && AMBIANCE_DEPART[cle]) return cle
+    const t = sansAccent(nom), m = MOTS.find(([, re]) => re.test(t))
+    return m ? m[0] : cle === 'autre' ? 'autre' : ['autre', 'perso'][empreinte(nom) % 2]
+  }
+  /** Ses murs, tant qu'on ne les a pas choisis. */
+  const ambianceDe = (cle, nom) => AMBIANCE_DEPART[cle] || MURS[decorDe(cle, nom)][(empreinte(nom) >>> 3) % 2]
+
+  // À l'arrivée : des exemples, jamais une liste fermée. On tape ce qu'on veut.
+  const EXEMPLES = [
+    ['Un sujet', ['Études', 'Travail', 'Recherche d\'emploi', 'Papiers et budget', 'Musique']],
+    ['Un projet', ['Site web', 'Voyage', 'Mémoire', 'Jeu vidéo', 'Potager']],
+  ]
+  // Ce qui se voit dans un bon résultat : à combiner, ou à remplacer par ses mots
+  const CRITERES = ['Une page maximum', '5 points au plus', 'Avec 3 exemples concrets', 'Dans un tableau', 'Avec des mots simples', 'Avec les sources']
+  // … et de quoi raconter un bureau en une phrase : assez large pour aller à tous ceux du même genre
+  const PHRASES = {
+    etudes: 'Je prépare un examen pour juin', travail: 'Des mails et un compte rendu par semaine', emploi: 'Je cherche un stage pour avril', perso: 'Ce que tu y fais, et pour quand',
+    code: 'Je débute, et je veux une version qui marche', musique: 'Je débute, et je joue le soir', atelier: 'Je m\'y mets le dimanche, pour finir en mars', ecriture: 'J\'en suis au premier chapitre', vie: 'J\'y passe deux heures par semaine', autre: 'Ce que tu y fais, et pour quand',
+  }
+  const CAS = [[/voyage|vacances|trip|week-?end|demenag/, 'Je pars deux semaines au printemps'], [/papier|paperass|budget|impot|factur|banque|compta|assuranc/, 'Les factures et les impôts de la maison']]
+  const phraseDe = (cle, nom) => (CAS.find(([re]) => re.test(sansAccent(nom))) || [])[1] || PHRASES[decorDe(cle, nom)]
+
   // L'étagère : un objet par bon réflexe. Jamais de score, jamais de relance.
   const SOUVENIRS = [
     { cle: 'interrupteur', nom: 'L\'interrupteur', geste: 'Allumer l\'open space.', appris: 'Ton open space est un vrai dossier sur ton ordinateur. Tout ce que tu fais ici y est rangé, et tu peux l\'ouvrir quand tu veux.' },
-    { cle: 'enveloppe', nom: 'L\'enveloppe', geste: 'Recevoir une première réponse.', appris: 'Une IA ne devine pas ce que tu as en tête : elle ne connaît que ta note, sa fiche et les fichiers de la zone.' },
+    { cle: 'enveloppe', nom: 'L\'enveloppe', geste: 'Recevoir une première réponse.', appris: 'Une IA ne devine pas ce que tu as en tête : elle ne connaît que ta note, sa fiche et les fichiers de son bureau.' },
     { cle: 'boussole', nom: 'La boussole', geste: 'Envoyer une note qui dit quoi, sur quoi, et ce que tu attends.', appris: 'Quoi, sur quoi, et le résultat attendu. Avec ces trois repères, une demande est comprise presque du premier coup.' },
     { cle: 'loupe', nom: 'La loupe', geste: 'Joindre un document à une note.', appris: 'Donner la source, c\'est mieux que laisser l\'IA répondre de mémoire : elle invente beaucoup moins.' },
     { cle: 'talkie', nom: 'Le talkie-walkie', geste: 'Répondre à un collègue pour préciser.', appris: 'Le premier jet est un point de départ. Préciser en une phrase coûte souvent moins cher que tout recommencer.' },
@@ -47,34 +88,57 @@
     { cle: 'engrenages', nom: 'Les engrenages', geste: 'Faire travailler deux collègues en même temps.', appris: 'Des tâches indépendantes peuvent avancer en parallèle. Toi, tu fais autre chose pendant ce temps.' },
   ]
 
-  // Des idées toutes prêtes pour embaucher sans page blanche.
+  // Des idées toutes prêtes pour embaucher sans page blanche. `ou` : dans quels
+  // bureaux on les propose d'abord. `exemples` : de quoi écrire la première note.
   const IDEES = [
-    { nom: 'Fichou', titre: 'Des fiches de cours', mission: 'Résumer mes cours en fiches d\'une page', critere: 'Une page maximum, avec les définitions et 3 exemples', interdits: ['inventer'], niveau: 'executer', acces: ['lire', 'ecrire'], teinte: 'olive', accessoire: 'lunettes', pour: ['apprendre', 'comprendre'] },
-    { nom: 'Quizia', titre: 'M\'interroger', mission: 'Créer des questions pour tester ce que j\'ai compris', critere: '5 questions de difficulté croissante, avec les réponses à la fin', interdits: ['inventer', 'faireAPlace'], niveau: 'executer', acces: ['lire'], teinte: 'prune', accessoire: 'casque', pour: ['apprendre'] },
-    { nom: 'Virgule', titre: 'Relire mes textes', mission: 'Relire mes textes et repérer les fautes et les phrases lourdes', critere: 'Une liste des corrections, avec la raison de chacune', interdits: ['faireAPlace'], niveau: 'executer', acces: ['lire'], teinte: 'rose', accessoire: 'crayon', pour: ['ecrire'] },
-    { nom: 'Plume', titre: 'Écrire un mail', mission: 'Rédiger des mails clairs et polis à partir de mes notes', critere: 'Moins de 10 lignes, avec un objet et une demande claire', interdits: ['inventer'], niveau: 'executer', acces: ['lire'], teinte: 'ocre', accessoire: 'cravate', pour: ['ecrire'] },
-    { nom: 'Almanach', titre: 'Organiser ma semaine', mission: 'Transformer ma liste de choses à faire en planning réaliste', critere: 'Un tableau par jour, avec des durées et du temps libre', interdits: ['inventer'], niveau: 'executer', acces: ['lire', 'ecrire'], teinte: 'cerise', accessoire: 'bonnet', pour: ['organiser'] },
-    { nom: 'Fouine', titre: 'Chercher des infos', mission: 'Chercher des informations fiables sur un sujet et citer les sources', critere: '5 points maximum, chacun avec le lien de sa source', interdits: ['inventer'], niveau: 'executer', acces: ['lire', 'web'], teinte: 'bleu', accessoire: 'echarpe', pour: ['chercher'] },
-    { nom: 'Décodeur', titre: 'Expliquer un document', mission: 'Expliquer un document compliqué avec des mots simples', critere: 'Un résumé en 5 phrases, puis les mots difficiles expliqués', interdits: ['inventer'], niveau: 'reflechir', acces: ['lire'], teinte: 'sarcelle', accessoire: 'lunettes', pour: ['comprendre'] },
+    { nom: 'Fichou', titre: 'Des fiches de cours', mission: 'Résumer mes cours en fiches d\'une page', critere: 'Une page maximum, avec les définitions et 3 exemples', interdits: ['inventer'], niveau: 'executer', acces: ['lire', 'ecrire'], teinte: 'olive', accessoire: 'lunettes', pour: ['apprendre', 'comprendre'], ou: ['etudes', 'musique'],
+      exemples: ['Résume mon cours sur les sous-réseaux en une fiche d\'une page, avec 3 exemples.', 'Fais une fiche de 10 lignes sur la Révolution française, avec 5 dates à retenir.'] },
+    { nom: 'Quizia', titre: 'M\'interroger', mission: 'Créer des questions pour tester ce que j\'ai compris', critere: '5 questions de difficulté croissante, avec les réponses à la fin', interdits: ['inventer', 'faireAPlace'], niveau: 'executer', acces: ['lire'], teinte: 'prune', accessoire: 'casque', pour: ['apprendre'], ou: ['etudes', 'emploi'],
+      exemples: ['Pose-moi 5 questions sur les fractions, de la plus facile à la plus dure.', 'Prépare 5 questions qu\'on me posera sans doute à mon entretien d\'embauche.'] },
+    { nom: 'Virgule', titre: 'Relire mes textes', mission: 'Relire mes textes et repérer les fautes et les phrases lourdes', critere: 'Une liste des corrections, avec la raison de chacune', interdits: ['faireAPlace'], niveau: 'executer', acces: ['lire'], teinte: 'rose', accessoire: 'crayon', pour: ['ecrire'], ou: ['ecriture', 'emploi', 'travail'],
+      exemples: ['Relis ce texte et donne-moi 5 corrections au maximum, avec la raison de chacune : « colle ton texte ici »', 'Relis mon introduction et propose 3 phrases plus simples : « colle ton texte ici »'] },
+    { nom: 'Plume', titre: 'Écrire un mail', mission: 'Rédiger des mails clairs et polis à partir de mes notes', critere: 'Moins de 10 lignes, avec un objet et une demande claire', interdits: ['inventer'], niveau: 'executer', acces: ['lire'], teinte: 'ocre', accessoire: 'cravate', pour: ['ecrire'], ou: ['travail', 'emploi', 'autre'],
+      exemples: ['Écris un mail de 8 lignes à mon tuteur pour décaler notre rendez-vous de jeudi.', 'Écris un mail poli de 6 lignes pour relancer une entreprise qui n\'a pas répondu à ma candidature.'] },
+    { nom: 'Jalon', titre: 'Découper un projet', mission: 'Découper un projet en petites étapes et dire par laquelle commencer', critere: '7 étapes au maximum, chacune faisable en une heure ou deux', interdits: ['inventer'], niveau: 'executer', acces: ['lire', 'ecrire'], teinte: 'craie', accessoire: 'echarpe', pour: ['organiser'], ou: ['code', 'perso', 'atelier', 'ecriture', 'autre', 'emploi', 'vie'],
+      exemples: ['Découpe mon projet de site web en 5 étapes d\'une heure, et dis-moi par laquelle commencer.', 'Prépare un plan en 6 étapes pour mon voyage de deux semaines au Japon.'] },
+    { nom: 'Almanach', titre: 'Organiser ma semaine', mission: 'Transformer ma liste de choses à faire en planning réaliste', critere: 'Un tableau par jour, avec des durées et du temps libre', interdits: ['inventer'], niveau: 'executer', acces: ['lire', 'ecrire'], teinte: 'cerise', accessoire: 'bonnet', pour: ['organiser'], ou: ['vie', 'travail', 'musique', 'etudes'],
+      exemples: ['Organise ma semaine dans un tableau : 3 h de révisions, 2 séances de sport, les courses et un soir libre.', 'Prépare un planning de révision sur 10 jours pour un examen, avec 45 minutes par soir au maximum.'] },
+    { nom: 'Fouine', titre: 'Chercher des infos', mission: 'Chercher des informations fiables sur un sujet et citer les sources', critere: '5 points maximum, chacun avec le lien de sa source', interdits: ['inventer'], niveau: 'executer', acces: ['lire', 'web'], teinte: 'bleu', accessoire: 'echarpe', pour: ['chercher'], ou: ['emploi', 'autre', 'vie', 'perso', 'atelier'],
+      exemples: ['Trouve 3 idées de week-end à moins de 2 h de Paris en train, avec le lien de chaque source.', 'Cherche 5 conseils fiables pour débuter mon potager, chacun avec sa source.'] },
+    { nom: 'Rustine', titre: 'Trouver un bug', mission: 'Trouver pourquoi un programme ne marche pas et expliquer l\'erreur', critere: 'La ligne fautive, la raison en 3 phrases, et une piste', interdits: ['faireAPlace', 'inventer'], niveau: 'executer', acces: ['lire'], teinte: 'sarcelle', accessoire: 'casque', pour: [], ou: ['code'],
+      exemples: ['Trouve l\'erreur dans ce code et explique-la en 3 phrases, sans le réécrire : « colle ton code ici »', 'Explique ce message d\'erreur en 3 phrases simples : « colle le message ici »'] },
+    { nom: 'Décodeur', titre: 'Expliquer un document', mission: 'Expliquer un document compliqué avec des mots simples', critere: 'Un résumé en 5 phrases, puis les mots difficiles expliqués', interdits: ['inventer'], niveau: 'reflechir', acces: ['lire'], teinte: 'sarcelle', accessoire: 'lunettes', pour: ['comprendre'], ou: ['travail', 'code', 'etudes'],
+      exemples: ['Explique ce document en 5 phrases simples, puis donne les 3 points à ne pas rater.', 'Explique ce contrat en 5 points, avec des mots de tous les jours.'] },
   ]
+  /** Les idées qui conviennent le mieux à ce bureau d'abord. */
+  const ideesPour = (decor, aides = []) => {
+    const note = i => (i.ou.indexOf(decor) < 0 ? 0 : 3) + (i.pour.some(x => aides.includes(x)) ? 1 : 0)
+    return [...IDEES].sort((a, b) => note(b) - note(a))
+  }
 
   // Les trois repères d'une bonne note, reconnus SANS IA pendant qu'on écrit.
   // Ce sont des indices, pas un verdict : on ne bloque que le vraiment flou.
-  const sansAccent = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-  const VERBES = /\b(resum|expliqu|redig|ecri|cre|fai[st]|faire|list|class|compar|corrig|reli|tradui|prepar|propos|trouv|cherch|transform|organis|calcul|verifi|reformul|simplifi|ajout|donn|analys|planifi|imagin|invent|dessin|code|programm|trie|extrai|complet|interrog|raccourci|developp|decri|present|repond|construi|modifi|remplac|lis|lire|dis-moi|dire|aide)[a-z]*/
-  const ATTENDU = /\b(\d+|un|une|deux|trois|quatre|cinq|dix)\s+(\w+\s+)?(lignes?|pages?|phrases?|mots?|points?|exemples?|questions?|idees?|etapes?|paragraphes?|minutes?|colonnes?|parties?)\b|\b(tableau|liste|plan|fiche|resume court|bref|court|courte|maximum|minimum|au plus|sous forme|format|en francais|en anglais|ton (simple|poli|amical)|pour (un|une|mon|ma|mes|le|la|les) \w+)/
+  const VERBES = /\b(resum|expliqu|redig|ecri|cre|fai[st]|faire|list|class|compar|corrig|reli|tradui|prepar|propos|trouv|cherch|transform|organis|calcul|verifi|reformul|simplifi|ajout|donn|analys|planifi|imagin|invent|dessin|code|programm|trie|extrai|complet|interrog|raccourci|developp|decri|present|repond|construi|modifi|remplac|lis|lire|dis-moi|dire|aide|pose|decoup|racont|montr|detaill|choisi)[a-z]*/
+  const ATTENDU = /\b(\d+|un|une|deux|trois|quatre|cinq|dix)\s+(\w+\s+)?(lignes?|pages?|phrases?|mots?|points?|exemples?|questions?|idees?|etapes?|paragraphes?|minutes?|colonnes?|parties?|conseils?|corrections?|sources?|pistes?|dates?)\b|\b(tableau|liste|plan|fiche|resume court|bref|court|courte|maximum|minimum|au plus|sous forme|format|en francais|en anglais|ton (simple|poli|amical)|pour (un|une|mon|ma|mes|le|la|les) \w+)/
   const SOURCE = /["«»“”]|\b[\w-]+\.(txt|md|pdf|csv|docx?|png|jpe?g|c|cpp|py|js|html)\b|\b(mon|ma|mes|ce|cet|cette|ces|le|la|les|l'|du|des|sur|a propos)\s?\w{4,}/
+  // un exemple à trou : « colle ton texte ici ». Tant que le trou est là, la note n'a pas de sujet
+  function trou(texte) {
+    const t = String(texte || ''), m = /«\s*(colle [^»]*? ici)\s*»/i.exec(t)
+    if (!m) return null
+    const a = m.index + m[0].indexOf(m[1])
+    return [a, a + m[1].length]
+  }
   function reperes(texte, avecDocument = false) {
     const t = sansAccent(texte).replace(/’/g, '\'').trim()
     const mots = t ? t.split(/\s+/).length : 0
     return {
       quoi: mots >= 2 && VERBES.test(t),
-      surQuoi: Boolean(avecDocument) || (mots >= 4 && SOURCE.test(t)),
+      surQuoi: Boolean(avecDocument) || (mots >= 4 && !trou(texte) && SOURCE.test(t)),
       attendu: mots >= 4 && ATTENDU.test(t),
     }
   }
 
   const tasses = jetons => (Number(jetons) || 0) / TASSE
 
-  return { TASSE, RESERVES, TEINTES, ACCESSOIRES, AMBIANCES, AMBIANCE_DEPART, SOUVENIRS, IDEES, reperes, tasses }
+  return { TASSE, RESERVES, TEINTES, ACCESSOIRES, AMBIANCES, AMBIANCE_DEPART, EXEMPLES, CRITERES, PHRASES, phraseDe, SOUVENIRS, IDEES, ideesPour, decorDe, ambianceDe, reperes, trou, tasses }
 })

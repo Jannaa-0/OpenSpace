@@ -2,7 +2,7 @@
 // s'écrit arrive sur une feuille de papier, à droite.
 ;(function () {
   'use strict'
-  const { $, el, icone, bouton, rond, choix, champ, texte, mettreEnPage, nombre, tasses, dollars, duree, quand } = window.Papier
+  const { $, el, icone, bouton, rond, choix, champ, texte, mettreEnPage, nombre, tasses, dollars, duree, quand, typo } = window.Papier
   const J = window.Jeu, E = window.Embauche, M = window.Monde, S = window.Sons, api = window.openspace
 
   let D = null                   // ce que main.js sait de la maison
@@ -33,7 +33,7 @@
     M.accueillirGuide()
     M.peupler(tous().map(c => ({ ...c, travaille: travaux.has(c.id) })))
     for (const c of tous()) M.courrier(c.id, reponses.has(c.id) && !travaux.has(c.id))
-    barre(); coin(); noms()
+    barre(); coin(); noms(); fil()
   }
   const appliquerReglages = () => { const r = D.maison.reglages; S.regler({ sons: r.sons, musique: r.musique }); M.musique(r.musique > 0); M.calme(r.calme) }
 
@@ -60,10 +60,10 @@
   async function regler(r) { const x = await api.regler(r); if (x.ok) { D.maison = x.maison; appliquerReglages(); M.reserve(reste()) } return x }
 
   const marques = new Map() // les petites étiquettes au-dessus de la maison
-  function noms() {
+  function noms(pieces = D.etat.pieces) {
     for (const m of marques.values()) m.e.remove()
     marques.clear()
-    for (const p of D.etat.pieces) poser('p' + p.cle, 'piece', p.cle, el('div.nom-piece', p.nom))
+    for (const p of pieces) poser('p' + p.cle, 'piece', p.cle, el('div.nom-piece', p.nom))
   }
   function poser(cle, type, id, e) { const a = marques.get(cle); if (a) a.e.remove(); $('etiquettes').append(e); marques.set(cle, { e, type, id }) }
   function oter(cle) { const a = marques.get(cle); if (a) { a.e.remove(); marques.delete(cle) } }
@@ -108,20 +108,68 @@
   }
   /** Clawd dit quelque chose, au-dessus de sa tête. Une fois, pas dix. */
   function direClawd(phrase, action, nomAction) {
-    poser('clawd', 'guide', 'clawd', el('div.dit-clawd', { role: 'status' }, phrase, action && el('div', bouton(nomAction, () => { oter('clawd'); action() }, { sorte: 'fort' }))))
+    const bulle = el('div.dit-clawd', { role: 'status' }, phrase, action && el('div', bouton(nomAction, () => { oter('clawd'); action() }, { sorte: 'fort' })))
+    poser('clawd', 'guide', 'clawd', bulle)
+    if (!action) setTimeout(() => { const m = marques.get('clawd'); if (m && m.e === bulle) oter('clawd') }, 14000)
     M.sauter('clawd')
   }
+
+  // ---------------------------------------------------------------------------
+  //  Le fil : où l'on en est, et ce qui vient après. Il accompagne les premières
+  //  étapes, reprend là où l'on s'était arrêté, et se range dès la première réponse.
+  // ---------------------------------------------------------------------------
+  const pret = c => Boolean(c && c.installe && c.connecte && c.adapte !== false)
+  let relier = false   // Claude Code n'était pas prêt : une étape de plus
+  let arrivee1 = false // pendant l'arrivée, rien n'est encore écrit : le fil se montre quand même
+  let boucle = false   // la première réponse vient d'arriver : le fil finit, puis se range
+  const premierPas = () => Boolean(D && D.etat && D.maison.reglages.visite && !D.notes)
+  function etapes() {
+    return [
+      { cle: 'bureaux', nom: 'Tes bureaux', fait: Boolean(D && D.etat && D.etat.pieces.length), aller: D && D.etat && ecranNouvellePiece },
+      relier && { cle: 'claude', nom: 'Relier Claude', fait: pret(claude), aller: ecranClaude },
+      { cle: 'collegue', nom: 'Ton premier collègue', fait: tous().length > 0, aller: () => ecranAllumer() },
+      { cle: 'note', nom: 'Ta première note', fait: Boolean(D && D.notes), aller: () => ecranEcrire() },
+    ].filter(Boolean)
+  }
+  function fil(montrer) {
+    if (montrer) arrivee1 = true
+    const f = $('fil'), l = etapes(), ici = l.find(e => !e.fait)
+    if (!ici && !f.hidden && !boucle) { boucle = true; setTimeout(() => { f.classList.add('part'); setTimeout(() => { f.hidden = true; boucle = false }, 600) }, 4200); regler({ visite: false }) }
+    if (!boucle) { f.hidden = !(premierPas() || (arrivee1 && !(D && D.etat))); f.classList.remove('part') }
+    if (f.hidden) return
+    f.replaceChildren(el('ol', l.map((e, i) => {
+      const contenu = [el('i', e.fait ? icone('bien', 16) : String(i + 1)), el('span', e.nom)]
+      return el('li' + (e.fait ? '.fait' : e === ici ? '.ici' : ''), { 'aria-current': e === ici ? 'step' : null }, e === ici && e.aller ? el('button', { type: 'button', onclick: e.aller }, contenu) : contenu)
+    })), D && D.etat && !boucle && rond('fermer', 'Ranger le guide', async () => { await regler({ visite: false }); fil(); mot('Le guide est rangé. Clawd le garde, si tu changes d\'avis.') }) || '')
+  }
+  /** Regarde si Claude Code est là. S'il manque, le fil gagne une étape. */
+  async function voirClaude() {
+    claude = await window.claude.etat()
+    if (!pret(claude)) relier = true
+    fil()
+    return pret(claude)
+  }
+  /** Clawd annonce l'étape suivante, une seule fois : quand la précédente vient de finir. */
+  function annoncer(debut) {
+    const e = etapes().find(x => !x.fait); if (!e || !e.aller) return
+    const suite = { claude: ['Avant d\'embaucher, il faut relier Claude : c\'est lui qui fait vivre tes collègues.', 'Voir comment'], collegue: ['Prochaine étape : ton premier collègue. On lui trouve une mission ?', 'Allons-y'], note: ['Prochaine étape : écris-lui ta première note.', 'Lui écrire'] }[e.cle]
+    if (suite) direClawd(`${debut} ${suite[0]}`, e.aller, suite[1])
+  }
+  // on revient d'un navigateur ou d'une installation : inutile de cliquer sur « Vérifier »
+  window.addEventListener('focus', async () => { if (surFeuille('claude') && claude && !pret(claude) && await voirClaude() && surFeuille('claude')) ecranClaude() })
 
   // ---------------------------------------------------------------------------
   //  Les souvenirs
   // ---------------------------------------------------------------------------
   const file = []
-  async function souvenir(cle) {
+  /** `discret` : l'objet se pose sur l'étagère sans rien dire (quand Clawd a déjà la parole). */
+  async function souvenir(cle, discret = false) {
     if (D.maison.souvenirs[cle]) return
     const r = await api.decouvrir(cle)
     if (!r.ok || !r.nouveau) return
     D.maison.souvenirs[cle] = new Date().toISOString()
     M.souvenir(Object.keys(D.maison.souvenirs), cle)
+    if (discret) return
     file.push(cle); if (file.length === 1) offrir()
   }
   function offrir() {
@@ -158,12 +206,14 @@
     M.vue(type, cle, { decal: innerWidth > 760 ? Math.min(0.27, 243 / innerWidth) : 0 })
     for (const m of marques.values()) if (m.type === 'piece') m.e.style.display = type === 'maison' ? '' : 'none'
   }
+  let dernierMot = false // après la toute première réponse, Clawd rend les clés
   function fermer() {
     if (!feuille) return
     feuille = null; $('feuille').hidden = true
     M.imaginer(''); M.vue('maison')
     for (const m of marques.values()) m.e.style.display = ''
     $('barre').classList.remove('range'); $('coin').classList.remove('range')
+    if (dernierMot) { dernierMot = false; direClawd('Un bureau, un collègue, une note : tu connais tout le chemin. La suite est à toi, et ça peut aussi rester comme ça.') }
   }
   const surFeuille = (nom, id) => feuille && feuille.nom === nom && (id === undefined || feuille.id === id)
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && feuille) { e.preventDefault(); fermer() } })
@@ -177,51 +227,72 @@
     el('img', { src: portraitDe(c), alt: '' }), el('span.l-textes', el('b', c.nom), el('small', travaux.has(c.id) ? 'Travaille en ce moment' : reponses.has(c.id) ? 'T\'a répondu' : c.mission || 'Sa fiche n\'a pas de mission')), fin)
 
   // ---------------------------------------------------------------------------
-  //  L'open space : toutes les zones, toute l'équipe (et le clavier suffit)
+  //  L'open space : tous les bureaux, toute l'équipe (et le clavier suffit)
   // ---------------------------------------------------------------------------
   function ecranMaison() {
     ouvrir({
-      nom: 'maison', titre: 'Ton open space', sous: `${D.etat.pieces.length} zone${D.etat.pieces.length > 1 ? 's' : ''}, ${tous().length} collègue${tous().length > 1 ? 's' : ''}`,
+      nom: 'maison', titre: 'Ton open space', sous: `${D.etat.pieces.length} bureau${D.etat.pieces.length > 1 ? 'x' : ''}, ${tous().length} collègue${tous().length > 1 ? 's' : ''}`,
       corps: D.etat.pieces.map(p => el('section', el('div.rangee', { style: { 'justify-content': 'space-between' } }, el('span.intertitre', p.nom), bouton('Entrer', () => ecranPiece(p.cle), { sorte: 'nu' })),
         el('div.liste', tous().filter(c => c.zone === p.cle).map(c => ligneDe(c, null, () => ouvrirCollegue(c.id))),
           !tous().some(c => c.zone === p.cle) && el('p.ligne.aide', 'Personne ici pour l\'instant.')))),
-      pied: [bouton('Embaucher un collègue', () => ecranAllumer(), { sorte: 'fort', ic: 'embaucher' }), D.etat.pieces.length < Math.min(12, M.piecesMax) && bouton('Ajouter une zone', () => ecranNouvellePiece(), { ic: 'plus' })],
+      pied: [bouton('Embaucher un collègue', () => ecranAllumer(), { sorte: 'fort', ic: 'embaucher' }), D.etat.pieces.length < Math.min(12, M.piecesMax) && bouton('Ajouter un bureau', () => ecranNouvellePiece(), { ic: 'plus' })],
     })
   }
 
   const decorChoix = cle => choix(Object.entries(J.AMBIANCES).map(([k, a]) => [k, el('span', el('i', { style: { background: `linear-gradient(${a.mur} 62%, ${a.bois} 62%)` } }), a.nom)]),
-    D.maison.ambiances[cle] || J.AMBIANCE_DEPART[cle] || Object.keys(J.AMBIANCES)[(D.etat.pieces.findIndex(p => p.cle === cle) * 2) % 6],
+    D.maison.ambiances[cle] || J.ambianceDe(cle, nomPiece(cle)),
     async v => { const r = await api.decorer(cle, v); if (r.ok) { D.maison = r.maison; dessiner(); regarder('piece', cle) } }, { sorte: 'ambiances', nom: 'Ambiance' })
 
   function ecranPiece(cle) {
     const p = piece(cle); if (!p) return
     const la = tous().filter(c => c.zone === cle), pleine = la.length >= M.posteMax
+    let m = 0
+    const phrase = texte(D.phrases[cle], v => { D.phrases[cle] = v; clearTimeout(m); m = setTimeout(() => api.modifierPiece(cle, { description: v }), 400) }, { lignes: 2, max: 200, exemple: J.phraseDe(cle, p.nom) })
     ouvrir({
       nom: 'piece', id: cle, titre: p.nom, sous: la.length ? `${la.length} collègue${la.length > 1 ? 's' : ''}` : 'Personne ici pour le moment', vue: ['piece', cle],
       corps: [
         la.length ? el('div.liste', la.map(c => ligneDe(c, null, () => ouvrirCollegue(c.id)))) : el('p.aide', 'Personne ici, et ça peut rester comme ça. Si une tâche revient souvent, un collègue peut s\'en charger.'),
+        champ('Ce que tu y fais, où tu en es', phrase, 'Tes collègues lisent cette phrase avant chaque note : change-la quand ça avance.'),
         el('section.champ', el('span.champ-titre', 'Le décor'), decorChoix(cle)),
-        el('div.rangee', bouton('Ouvrir le dossier', () => api.ouvrirChantier(cle), { ic: 'dossier' }), !la.length && D.etat.pieces.length > 1 && bouton('Fermer la zone', () => fermerLaPiece(p), { sorte: 'nu' })),
+        el('div.rangee', bouton('Ouvrir le dossier', () => api.ouvrirChantier(cle), { ic: 'dossier' }), bouton('Renommer', () => ecranRenommer(cle), { sorte: 'nu' }), !la.length && D.etat.pieces.length > 1 && bouton('Retirer ce bureau', () => fermerLaPiece(p), { sorte: 'nu' })),
       ],
-      pied: [bouton('Embaucher ici', () => ecranAllumer(cle), { sorte: 'fort', ic: 'embaucher', disabled: pleine }), pleine && el('small', 'La zone est pleine : 5 au maximum.')],
+      pied: [bouton('Embaucher ici', () => ecranAllumer(cle), { sorte: 'fort', ic: 'embaucher', disabled: pleine }), pleine && el('small', 'Ce bureau est plein : 5 collègues au maximum.')],
     })
+  }
+  function ecranRenommer(cle) {
+    const p = piece(cle); let nom = p.nom
+    const erreur = el('p.avis.rouge', { hidden: true, role: 'alert' })
+    const garder = async () => {
+      const r = await api.modifierPiece(cle, { nom })
+      if (!r.ok) { erreur.hidden = false; erreur.textContent = { nom: 'Essaie un nom avec des lettres et des chiffres.', existe: 'Un autre bureau porte déjà ce nom.' }[r.raison] || 'Je n\'ai pas pu changer son nom.'; return }
+      await relire(); ecranPiece(cle)
+    }
+    ouvrir({ nom: 'renommer', id: cle, titre: 'Renommer ce bureau', sous: 'Ses meubles suivent son nom. Son dossier, lui, ne bouge pas.', vue: ['piece', cle], avant: () => ecranPiece(cle),
+      corps: [champ('Son nom', texte(p.nom, v => { nom = v }, { max: 40, 'data-viser': true, onkeydown: e => { if (e.key === 'Enter') garder() } })), erreur], pied: bouton('Renommer', garder, { sorte: 'fort' }) })
   }
   async function fermerLaPiece(p) {
     const r = await api.fermerPiece(p.cle)
-    if (!r.ok) return mot(r.raison === 'habitee' ? 'Quelqu\'un travaille encore ici.' : 'Je n\'ai pas réussi à fermer cette zone.')
-    fermer(); await relire(); mot(`La zone « ${p.nom} » a quitté l'open space. Son dossier n'a pas bougé.`, async () => { const x = await api.ajouterPiece(p.nom, ''); if (x.ok) await relire() }, 'La remettre')
+    if (!r.ok) return mot(r.raison === 'habitee' ? 'Quelqu\'un travaille encore ici.' : 'Je n\'ai pas réussi à retirer ce bureau.')
+    fermer(); await relire(); mot(`Le bureau « ${p.nom} » a quitté l'open space. Son dossier n'a pas bougé.`, async () => { const x = await api.ajouterPiece(p.nom, ''); if (x.ok) await relire() }, 'Le remettre')
+  }
+  /** Des exemples de bureaux, à prendre ou à laisser. */
+  const exemplesBureaux = (deja, prendre) => {
+    const vus = new Set(deja.map(n => n.trim().toLowerCase()))
+    return el('div.exemples', J.EXEMPLES.map(([genre, noms]) => { const l = noms.filter(n => !vus.has(n.toLowerCase())); return l.length > 0 && el('div', { role: 'group', 'aria-label': genre }, el('small', genre), l.map(n => el('button', { type: 'button', onclick: () => prendre(n) }, n))) }))
   }
   function ecranNouvellePiece() {
     let nom = '', quoi = ''
-    const erreur = el('p.avis.rouge', { hidden: true })
+    const erreur = el('p.avis.rouge', { hidden: true, role: 'alert' })
     const ajouter = async () => {
       const r = await api.ajouterPiece(nom, quoi)
-      if (!r.ok) { erreur.hidden = false; erreur.textContent = { nom: 'Il me faut un nom de zone, sans signe spécial.', existe: 'Cette zone existe déjà.', plein: 'L\'open space est plein : 12 zones au maximum.' }[r.raison] || 'Je n\'ai pas pu construire la zone.'; return }
+      if (!r.ok) { erreur.hidden = false; erreur.textContent = { nom: 'Ce nom ne peut pas devenir un dossier. Essaie avec des lettres et des chiffres.', existe: 'Ce bureau existe déjà.', plein: 'L\'open space est plein : 12 bureaux au maximum.' }[r.raison] || 'Je n\'ai pas pu installer ce bureau.'; return }
       S.jouer('pousse'); await relire(); ecranPiece(r.piece.cle)
     }
-    ouvrir({ nom: 'nouvelle', titre: 'Une nouvelle zone', sous: 'Un chantier, une zone, un vrai dossier sur ton ordinateur.', avant: ecranMaison,
-      corps: [champ('Son nom', texte('', v => { nom = v }, { max: 40, exemple: 'Voyage, Musique, Association…', 'data-viser': true, onkeydown: e => { if (e.key === 'Enter') ajouter() } })), champ('Ce que tu y fais', texte('', v => { quoi = v }, { lignes: 2, max: 200, exemple: 'Je prépare un voyage de deux semaines au Japon' }), 'Tes collègues liront cette phrase avant de travailler.'), erreur],
-      pied: bouton('Construire', ajouter, { sorte: 'fort', ic: 'plus' }) })
+    const phrase = texte('', v => { quoi = v }, { lignes: 2, max: 200, exemple: J.phraseDe('', 'Voyage') })
+    const saisie = texte('', v => { nom = v; phrase.placeholder = J.phraseDe('', v) }, { max: 40, exemple: 'Mon site web, la guitare, un voyage…', 'data-viser': true, onkeydown: e => { if (e.key === 'Enter') ajouter() } })
+    ouvrir({ nom: 'nouvelle', titre: 'Un nouveau bureau', sous: 'Un sujet ou un projet, et un vrai dossier sur ton ordinateur.', avant: ecranMaison,
+      corps: [champ('Son nom', saisie), exemplesBureaux(D.etat.pieces.map(p => p.nom), n => { saisie.value = n; saisie.dispatchEvent(new Event('input')); phrase.focus() }), champ('Ce que tu y fais', phrase, 'Facultatif. Tes collègues liront cette phrase avant de travailler.'), erreur],
+      pied: bouton('L\'installer', ajouter, { sorte: 'fort', ic: 'plus' }) })
   }
 
   // ---------------------------------------------------------------------------
@@ -238,6 +309,7 @@
     const sceaux = {}
     const verifier = () => {
       const r = J.reperes(t, Boolean(doc))
+      if (essais) essais.hidden = Boolean(t.trim()) && !modeles.includes(t)
       for (const k in sceaux) { const mis = suite ? true : r[k]; if (mis && !sceaux[k].classList.contains('mis') && t) S.jouer('tampon'); sceaux[k].classList.toggle('mis', mis); sceaux[k].lastChild.textContent = mis ? '' : CONSEIL_SCEAU[k][1] }
       return r
     }
@@ -250,34 +322,44 @@
       }, { ic: 'trombone' }))
     const dire = (phrase, ...boutons) => { alerte.replaceChildren(el('p', phrase), boutons.length ? el('div.rangee', { style: { 'margin-top': '10px' } }, boutons) : ''); alerte.hidden = false; alerte.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }
     const alerte = el('div.avis', { hidden: true, role: 'alert' })
-    const zone = texte(t, v => { t = v; if (!suite) brouillons.set(c.id, v); verifier(); alerte.hidden = true }, { lignes: 6, max: 2000, 'aria-label': 'Ta demande', 'data-viser': true, exemple: suite ? 'Plus court, et avec un exemple de plus.' : exemplePour(c) })
+    const zone = texte(t, v => { t = v; if (!suite) brouillons.set(c.id, v); verifier(); alerte.hidden = true }, { lignes: suite || c.notes ? 6 : 3, max: 2000, 'aria-label': 'Ta demande', 'data-viser': true, exemple: suite ? 'Plus court, et avec un exemple de plus.' : c.notes ? exemplePour(c) : 'Écris ta demande ici, ou prends un exemple en dessous.' })
     zone.className = ''
     zone.addEventListener('keydown', e => { if (e.key === 'Enter' && e.ctrlKey) envoyer() })
     const envoyer = async (quandMeme = false) => {
+      const a = !doc && J.trou(t)
+      if (a) { dire(`Il reste « ${t.slice(...a)} » dans ta note. Mets ton texte à la place, ou joins un document.`); zone.focus(); zone.setSelectionRange(...a); return }
       const refus = await poster(c, { demande: t, document: doc, suite, quandMeme })
       if (!refus) return
       if (refus === 'reserve') return dire('La réserve de café est vide pour aujourd\'hui. C\'est toi qui as choisi cette limite, alors c\'est toi qui décides.', bouton('Envoyer quand même', () => envoyer(true), { sorte: 'fort' }), bouton('Attendre demain', fermer))
       dire(PHRASE_REFUS[refus] || PHRASE_REFUS.erreur, refus === 'absent' && bouton('Regarder ça avec Clawd', ecranClaude, { sorte: 'fort' }))
     }
-    const autres = tous().filter(x => !travaux.has(x.id))
+    const autres = tous().filter(x => !travaux.has(x.id)), premiere = !suite && !D.notes
+    // tant qu'il n'a rien fait : des notes toutes prêtes, à envoyer telles quelles ou à changer
+    const modeles = suite || c.notes ? [] : exemplesDe(c)
+    const prendre = m => { zone.value = m; zone.dispatchEvent(new Event('input')); zone.focus(); const a = J.trou(m); if (a) zone.setSelectionRange(...a) }
+    const essais = modeles.length ? el('section.champ', el('span.champ-titre', modeles.length > 1 ? 'Des exemples, à prendre ou à changer' : 'Un modèle, à prendre ou à changer'), el('div.modeles', modeles.map(m => el('button', { type: 'button', onclick: () => prendre(m) }, m)))) : null
     const corps = [
       suite && el('details', el('summary', 'Tu réponds à sa dernière note'), el('p', suite.reponse.slice(0, 700) + (suite.reponse.length > 700 ? '…' : ''))),
-      el('div.lettre', el('p.cher', suite ? 'Merci. Et maintenant :' : `Cher collègue,`), zone, el('p.signe', D.etat.prenom || 'Moi')),
-      alerte,
+      el('div.lettre' + (c.notes || suite ? '' : '.courte'), el('p.cher', suite ? 'Merci. Et maintenant :' : `Bonjour ${c.nom},`), zone, el('p.signe', D.etat.prenom || 'Moi')),
+      alerte, essais,
+      premiere && el('p.aide', `${c.nom} ne sait que ce que tu écris ici. Une bonne note dit trois choses : elles se cochent toutes seules.`),
       !suite && el('div.sceaux', Object.entries(CONSEIL_SCEAU).map(([k, [n, a]]) => (sceaux[k] = el('div.sceau', el('i', icone('bien', 20)), el('b', n), el('span', a))))),
       zoneDoc,
     ]
     ouvrir({ nom: 'ecrire', id: c.id, titre: suite ? `Répondre à ${c.nom}` : `Une note pour ${c.nom}`, sous: c.mission, portrait: portraitDe(c), vue: ['collegue', c.id], corps,
       pied: [bouton('Envoyer', () => envoyer(), { sorte: 'fort', ic: 'lettre' }),
         el('small', `${MODELE[c.modele] || MODELE.haiku}. Il s'arrête tout seul à ${c.modele === 'sonnet' ? '0,50' : '0,10'} $ (prix API).`),
-        !suite && el('span.pousse.rangee', { style: { gap: 0 } }, autres.length > 1 && bouton('Un autre', () => ecranDestinataire(), { sorte: 'nu' }), bouton('Sa fiche', () => ecranFiche(c.id), { sorte: 'nu' }))] })
-    const cher = document.querySelector('.cher'); if (cher && !suite) cher.textContent = `Bonjour ${c.nom},`
+        !suite && !premiere && el('span.pousse.rangee', { style: { gap: 0 } }, autres.length > 1 && bouton('Un autre', () => ecranDestinataire(), { sorte: 'nu' }), bouton('Sa fiche', () => ecranFiche(c.id), { sorte: 'nu' }))] })
     peindreDoc(); verifier()
   }
-  function exemplePour(c) {
-    const i = J.IDEES.find(x => x.nom === c.nom)
-    return { Fichou: 'Résume mon cours sur les sous-réseaux en une fiche d\'une page, avec 3 exemples.', Quizia: 'Pose-moi 5 questions sur ce chapitre, de la plus facile à la plus dure.', Plume: 'Écris un mail de 8 lignes à mon tuteur pour décaler notre rendez-vous de jeudi.' }[i && i.nom] || 'Résume ce document en 5 points, avec des mots simples.'
+  /** De quoi écrire une première note : les exemples de l'idée, ou un modèle tiré de sa mission. */
+  function exemplesDe(c) {
+    const i = J.IDEES.find(x => x.mission === c.mission) || J.IDEES.find(x => x.nom === c.nom)
+    if (i) return i.exemples
+    const net = t => String(t || '').replace(/[.\s]+$/, ''), but = net(c.critere)
+    return c.mission ? [`${net(c.mission)} : « colle ton texte ici ».${but ? ` Ce que j'attends : ${but[0].toLowerCase()}${but.slice(1)}.` : ''}`] : []
   }
+  const exemplePour = c => exemplesDe(c)[0] || 'Résume ce document en 5 points, avec des mots simples.'
   function ecranDestinataire() {
     ouvrir({ nom: 'destinataire', titre: 'À qui écris-tu ?', corps: el('div.liste', tous().map(c => ligneDe(c, el('span.l-fin', nomPiece(c.zone)), () => ouvrirCollegue(c.id)))) })
   }
@@ -285,7 +367,7 @@
     vide: 'La feuille est encore blanche.', longue: 'C\'est trop long pour une note : 2 000 caractères au maximum. Joins plutôt le texte en document.',
     floue: 'C\'est encore un peu flou, et une demande floue vide la cafetière pour rien. Que doit-il faire, et sur quoi ? Par exemple : « Résume ce cours en 5 points ».',
     occupe: 'Ce collègue travaille déjà. Attends sa réponse, ou écris à un autre.', complet: 'Trois collègues travaillent déjà en même temps. Laisse l\'un d\'eux finir.',
-    piece: 'Quelqu\'un travaille déjà dans cette zone. Un à la fois : ainsi, on sait toujours qui a créé quel fichier.', absent: 'Je ne trouve pas Claude Code, qui fait vivre les collègues.',
+    piece: 'Quelqu\'un travaille déjà dans ce bureau. Un à la fois : ainsi, on sait toujours qui a créé quel fichier.', absent: 'Je ne trouve pas Claude Code, qui fait vivre les collègues.',
     passerelle: 'Ce collègue travaille avec une autre IA, et elle n\'est plus reliée. Regarde dans les réglages.', collegue: 'Je ne retrouve plus la fiche de ce collègue.', document: 'Je ne retrouve plus le document joint. Joins-le de nouveau.',
     suite: 'Je ne retrouve plus la note à laquelle tu réponds.', erreur: 'Quelque chose a coincé. Rien n\'est perdu : ta note est toujours là, réessaie.',
   }
@@ -323,9 +405,10 @@
     })
   }
   async function arrivee(id, r) {
-    const regardait = surFeuille('direct', id) || surFeuille('ecrire', id)
+    const regardait = surFeuille('direct', id) || surFeuille('ecrire', id), jamais = !D.notes
     travaux.delete(id); oter('g' + id); M.travailler(id, false)
     await relire()
+    if (jamais && D.notes) dernierMot = true
     if (r.lettre.raison === 'arret') { S.jouer('eteindre'); if (regardait) ecranLettre(r.lettre.id); return }
     S.jouer(r.lettre.ok ? 'carillon' : 'triste')
     if (regardait) ecranLettre(r.lettre.id, r)
@@ -392,7 +475,8 @@
         el('details', el('summary', 'Ta note'), el('p', l.demande), l.document && el('p.aide', 'Document joint : ' + l.document.split('/').pop())),
         !l.ok && el('p.avis.rouge', POURQUOI[l.raison] || POURQUOI.erreur),
         l.reponse && mettreEnPage(l.reponse, u => api.ouvrirLien(l.id, u)),
-        l.fichiers.length > 0 && el('section', el('span.intertitre', 'Dans le dossier de la zone'), el('div.liste', l.fichiers.map(f => el('button.ligne', { type: 'button', onclick: async () => { const r = await api.ouvrirFichier(l.zone, f.chemin || f); if (!r.ok) mot('Ce fichier n\'est plus là.') } }, icone('fichier'), el('span.l-textes', el('b', f.chemin || f), f.action && el('small', f.action)))))),
+        l.ok && c && D.notes === 1 && el('p.avis', 'C\'est ta première réponse. Elle te va ? Dis « C\'est bien ». Il manque quelque chose ? Réponds-lui en une phrase, sans tout recommencer.'),
+        l.fichiers.length > 0 && el('section', el('span.intertitre', 'Dans le dossier du bureau'), el('div.liste', l.fichiers.map(f => el('button.ligne', { type: 'button', onclick: async () => { const r = await api.ouvrirFichier(l.zone, f.chemin || f); if (!r.ok) mot('Ce fichier n\'est plus là.') } }, icone('fichier'), el('span.l-textes', el('b', f.chemin || f), f.action && el('small', f.action)))))),
         l.refus.length > 0 && el('p.avis', 'Il a voulu faire une chose que sa fiche ne permet pas. C\'est toi qui décides de ses droits : ouvre sa fiche si tu veux les élargir.'),
         el('details', el('summary', `${tasses(l.jetons)}, ${duree(l.duree)}`),
           el('p', `${nombre(l.lu)} tokens lus (sa fiche, ta note, les fichiers) et ${nombre(l.ecrit)} écrits.${l.coutUSD ? ` Au prix de l'API : ${dollars(l.coutUSD)}. Avec un abonnement, tu ne paies pas cette somme : la note use un peu de ton quota.` : ''}${h ? `\nC'est ${h.ratio > 1.3 ? nombre(h.ratio, 1) + ' fois plus que' : h.ratio < 0.75 ? 'moins que' : 'comme'} d'habitude pour lui.` : ''}`),
@@ -440,33 +524,51 @@
   // ---------------------------------------------------------------------------
   function ecranAllumer(zone) {
     const places = D.etat.pieces.filter(p => tous().filter(c => c.zone === p.cle).length < M.posteMax)
-    if (!places.length) return mot('Toutes les zones sont pleines. Ajoute une zone, ou laisse partir un collègue.')
+    if (!places.length) return D.etat.pieces.length ? mot('Tous les bureaux sont pleins. Ajoute un bureau, ou laisse partir un collègue.') : ecranNouvellePiece()
     const p = { zone: places.some(x => x.cle === zone) ? zone : places[0].cle, mission: '', critere: '', interdits: ['inventer'], interditAutre: '', niveau: 'executer', acces: ['lire'], executant: 'claude', nom: '', teinte: 'ocre', accessoire: 'rien', idee: null }
     const imaginer = () => { M.imaginer(p.zone, { teinte: p.teinte, accessoire: p.accessoire, ia: p.executant }); regarder('creation', p.zone) }
     const feuilleDe = o => ouvrir({ nom: 'allumer', vue: ['creation', p.zone], ...o })
-    const choisirPiece = () => places.length > 1 && champ('Dans quelle zone ?', choix(places.map(x => [x.cle, x.nom]), p.zone, v => { p.zone = v; imaginer() }, { nom: 'Zone' }))
+    const choisirPiece = apres => places.length > 1 && champ('Dans quel bureau ?', choix(places.map(x => [x.cle, x.nom]), p.zone, v => { p.zone = v; regarder('creation', v); apres() }, { nom: 'Bureau' }))
     // « Qui fait le travail ? » : seulement si une autre IA est reliée. La silhouette change avec elle.
     const choisirIA = apres => { const v = D.passerelles; if (!v.length) return null
       const boite = el('div'), peindre = () => boite.replaceChildren(champ('Qui fait le travail ?', choix(E.EXECUTANTS.filter(([k]) => k === 'claude' || v.includes(k)).map(([k]) => [k, visageIA(k, p)]), p.executant, x => { p.executant = x; imaginer(); apres() }, { sorte: 'ias', nom: 'IA' })))
       peindre(); boite.repeindre = peindre; return boite }
-    const erreur = phrase => { const e = document.querySelector('.f-corps .avis.rouge'); e.textContent = phrase; e.hidden = false; e.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }
+    const erreur = phrase => { const e = document.querySelector('.f-corps .avis.rouge'); e.textContent = typo(phrase); e.hidden = false; e.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }
     const alerte = () => el('p.avis.rouge', { hidden: true, role: 'alert' })
 
+    /** Vérifie la mission ; rend une phrase s'il manque quelque chose. */
+    const relireMission = () => E.estFloue(p.mission) ? 'Il fait quoi, et pour quel résultat ? Par exemple : « Résumer mes cours en fiches d\'une page ».'
+      : !E.commenceParVerbe(p.mission) ? 'Commence par un verbe, comme une consigne : « Résumer… », « Relire… », « Préparer… ».' : ''
+
     function idees() {
-      const aides = D.etat.aides || [], pris = new Set(tous().map(c => c.nom))
-      const triees = J.IDEES.filter(i => !pris.has(i.nom)).sort((a, b) => b.pour.some(x => aides.includes(x)) - a.pour.some(x => aides.includes(x)))
-      feuilleDe({ titre: 'Un nouveau collègue', sous: 'Un collègue a une seule mission. C\'est ce qui le rend bon.', corps: [choisirPiece(),
-        el('div.idees', triees.map(i => el('button.idee', { type: 'button', onclick() { Object.assign(p, { ...i, interdits: [...i.interdits], acces: [...i.acces], idee: i }); allure() } }, el('img', { src: M.portrait(i), alt: '' }), el('b', i.nom), el('small', i.titre))),
-          el('button.idee.libre', { type: 'button', onclick() { p.idee = null; mission() } }, icone('plus', 30), el('b', 'Mon idée'), el('small', 'J\'invente le mien')))] })
+      const pris = new Set(tous().map(c => c.nom)), exemples = el('section.champ')
+      let tout = false
+      const suite = () => { const x = relireMission(); if (x) return erreur(x); mission() }
+      const saisie = texte(p.idee ? '' : p.mission, v => {
+        if (p.idee) Object.assign(p, { critere: '', interdits: ['inventer'], interditAutre: '', niveau: 'executer', acces: ['lire'], nom: '', teinte: 'ocre', accessoire: 'rien', idee: null })
+        p.mission = v; document.querySelector('.f-corps .avis.rouge').hidden = true
+      }, { lignes: 2, max: E.MAX_TEXTE, 'data-viser': true, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); suite() } } })
+      const peindre = () => { // les exemples dépendent du bureau : du code ici, des recettes là
+        const l = J.ideesPour(J.decorDe(p.zone, nomPiece(p.zone)), D.etat.aides || []).filter(i => !pris.has(i.nom))
+        saisie.placeholder = (l[0] || J.IDEES[0]).mission
+        exemples.replaceChildren(l.length ? el('span.champ-titre', 'Ou pars d\'un exemple') : '', el('div.idees', (tout ? l : l.slice(0, 4)).map(i => el('button.idee', { type: 'button', onclick() { Object.assign(p, { ...i, interdits: [...i.interdits], acces: [...i.acces], idee: i }); allure() } }, el('img', { src: M.portrait(i), alt: '' }), el('b', i.nom), el('small', i.titre)))),
+          !tout && l.length > 4 ? el('div', bouton(`Voir ${l.length - 4} autres exemples`, () => { tout = true; peindre() }, { sorte: 'nu' })) : '')
+      }
+      peindre()
+      feuilleDe({ titre: tous().length ? 'Un nouveau collègue' : 'Ton premier collègue', sous: 'Une IA avec une seule mission : c\'est ce qui la rend bonne.', corps: [choisirPiece(peindre),
+        champ('Que veux-tu lui confier ?', saisie, 'Une chose que tu refais souvent, avec tes mots. Commence par un verbe.'), alerte(), exemples],
+        pied: bouton('Continuer', suite, { sorte: 'fort' }) })
       M.imaginer('')
     }
     function mission() {
+      const critere = texte(p.critere, v => { p.critere = v }, { lignes: 2, max: E.MAX_TEXTE, exemple: 'Une page maximum, avec 3 exemples', 'data-viser': true })
+      const ajouter = m => { const d = critere.value.trim().replace(/[,.;]+$/, ''); critere.value = (d ? `${d}, ${m[0].toLowerCase()}${m.slice(1)}` : m).slice(0, E.MAX_TEXTE); critere.dispatchEvent(new Event('input')); critere.focus() }
       feuilleDe({ titre: 'Sa mission', sous: 'Deux phrases, et il saura quoi faire.', avant: idees, corps: [
-        champ('Que fait-il ?', texte(p.mission, v => { p.mission = v }, { lignes: 2, exemple: 'Résumer mes cours en fiches d\'une page', 'data-viser': true }), 'Une phrase qui commence par un verbe.'),
-        champ('À quoi verras-tu que c\'est réussi ?', texte(p.critere, v => { p.critere = v }, { lignes: 2, exemple: 'Une page maximum, avec 3 exemples' }), 'Quelque chose qui se voit : une longueur, un nombre, une forme.'), alerte()],
+        champ('Que fait-il ?', texte(p.mission, v => { p.mission = v }, { lignes: 2, max: E.MAX_TEXTE, exemple: 'Résumer mes cours en fiches d\'une page' })),
+        champ('À quoi verras-tu que c\'est réussi ?', critere, 'Quelque chose qui se voit : une longueur, un nombre, une forme.'),
+        el('div.exemples', el('div', { role: 'group', 'aria-label': 'Exemples' }, J.CRITERES.map(m => el('button', { type: 'button', onclick: () => ajouter(m) }, m)))), alerte()],
         pied: bouton('Continuer', () => {
-          if (E.estFloue(p.mission)) return erreur('Il fait quoi, et pour quel résultat ? Par exemple : « Résumer mes cours en fiches d\'une page ».')
-          if (!E.commenceParVerbe(p.mission)) return erreur('Commence par un verbe, comme une consigne : « Résumer… », « Relire… », « Préparer… ».')
+          const x = relireMission(); if (x) return erreur(x)
           if (E.estFloue(p.critere)) return erreur('Comment le verras-tu, concrètement ? Par exemple : « une page maximum » ou « 3 exemples ».')
           limites()
         }, { sorte: 'fort' }) })
@@ -477,7 +579,7 @@
       const autre = texte(p.interditAutre, v => { p.interditAutre = v }, { max: 60, exemple: 'Parler de politique', 'aria-label': 'Autre interdit' }); autre.hidden = !p.interdits.includes('autre')
       const peindre = () => suite.replaceChildren(...(p.executant !== 'claude' ? [el('p.avis', `Il confie le travail à ${nomIA(p.executant)}, sur son quota à elle, puis relit le résultat avant de te répondre. ${SILHOUETTE[p.executant] || ''}`)] : [
         champ('Son modèle', choix([['executer', 'Haiku', 'Vif et économe, pour les tâches simples'], ['reflechir', 'Sonnet', 'Réfléchit mieux, coûte 10 à 30 fois plus']], p.niveau, v => { p.niveau = v }, { sorte: 'cartes', nom: 'Modèle' })),
-        champ('Ses droits', choix([['ecrire', 'Créer des fichiers'], ['web', 'Chercher sur internet']], p.acces.filter(a => a !== 'lire'), v => { p.acces = ['lire', ...v] }, { multiple: true, nom: 'Droits' }), 'Il peut toujours lire sa zone. N\'ajoute que le nécessaire : moins il a de droits, plus il est sûr.')]))
+        champ('Ses droits', choix([['ecrire', 'Créer des fichiers'], ['web', 'Chercher sur internet']], p.acces.filter(a => a !== 'lire'), v => { p.acces = ['lire', ...v] }, { multiple: true, nom: 'Droits' }), 'Il peut toujours lire les fichiers de son bureau. N\'ajoute que le nécessaire : moins il a de droits, plus il est sûr.')]))
       peindre()
       feuilleDe({ titre: 'Ses limites', sous: 'Elles comptent plus que ses talents.', avant: mission, corps: [
         champ('Ce qu\'il ne doit jamais faire', choix(E.INTERDITS, p.interdits, v => { p.interdits = v; autre.hidden = !v.includes('autre') }, { multiple: true, nom: 'Interdits' })), autre,
@@ -488,10 +590,10 @@
     function allure() {
       const contradiction = p.interdits.includes('fichiers') && p.acces.includes('ecrire')
       // une idée toute prête n'est pas passée par « Ses limites » : on choisit l'IA ici
-      const resume = el('p'), resumer = () => { resume.textContent = `C'est réussi quand : ${p.critere}.\n` + (p.executant !== 'claude' ? `Il confie le travail à ${nomIA(p.executant)}, sur son quota à elle, puis relit le résultat. ${SILHOUETTE[p.executant] || ''}`
-        : `Il travaille avec ${MODELE[p.niveau === 'reflechir' ? 'sonnet' : 'haiku']}. Il peut ${['lire sa zone', p.acces.includes('ecrire') && 'créer des fichiers', p.acces.includes('web') && 'chercher sur internet'].filter(Boolean).join(', ')}.`) }
+      const resume = el('p'), resumer = () => { resume.textContent = typo(`C'est réussi quand : ${p.critere}.\n` + (p.executant !== 'claude' ? `Il confie le travail à ${nomIA(p.executant)}, sur son quota à elle, puis relit le résultat. ${SILHOUETTE[p.executant] || ''}`
+        : `Il travaille avec ${MODELE[p.niveau === 'reflechir' ? 'sonnet' : 'haiku']}. Il peut ${['lire les fichiers de son bureau', p.acces.includes('ecrire') && 'créer des fichiers', p.acces.includes('web') && 'chercher sur internet'].filter(Boolean).join(', ')}.`)) }
       const ias = p.idee ? choisirIA(resumer) : null; resumer()
-      feuilleDe({ titre: 'Son allure', sous: p.idee ? p.mission + '.' : 'Le voilà, dans la zone.', avant: p.idee ? idees : limites, corps: [
+      feuilleDe({ titre: 'Son allure', sous: p.idee ? p.mission + '.' : 'Le voilà, dans son bureau.', avant: p.idee ? idees : limites, corps: [
         champ('Son nom', texte(p.nom, v => { p.nom = v }, { max: 30, exemple: 'Pépin, Biscotte, Le relecteur…', 'data-viser': !p.nom })),
         champ('Sa couleur', choix(Object.entries(J.TEINTES).map(([k, h]) => [k, el('i', { style: { background: h }, title: k })]), p.teinte, v => { p.teinte = v; imaginer(); if (ias) ias.repeindre() }, { sorte: 'teintes', nom: 'Couleur' })),
         champ('Il porte', choix(J.ACCESSOIRES, p.accessoire, v => { p.accessoire = v; imaginer(); if (ias) ias.repeindre() }, { nom: 'Accessoire' })),
@@ -502,8 +604,8 @@
     }
     async function fiche() {
       const r = await api.apercuAgent(p)
-      if (!r.ok) return erreur('Je n\'ai pas pu préparer sa fiche. Vérifie sa zone et ses limites.')
-      if (r.existe) return erreur('Quelqu\'un porte déjà ce nom dans cette zone. Trouve-lui un autre nom.')
+      if (!r.ok) return erreur('Je n\'ai pas pu préparer sa fiche. Vérifie son bureau et ses limites.')
+      if (r.existe) return erreur('Quelqu\'un porte déjà ce nom dans ce bureau. Trouve-lui un autre nom.')
       feuilleDe({ titre: p.nom, sous: `S'installe dans « ${nomPiece(p.zone)} »`, avant: allure, portrait: M.portrait({ teinte: p.teinte, accessoire: p.accessoire, ia: p.executant }), corps: [
         el('div.redige', el('p', el('strong', 'Sa mission. '), p.mission + '.'), el('p', el('strong', 'C\'est réussi quand. '), p.critere + '.')),
         el('details', el('summary', 'Le fichier qui sera créé'), el('p.aide', r.chemin), el('pre', r.contenu)),
@@ -513,13 +615,14 @@
     }
     async function embaucher() {
       const r = await api.embaucher(p)
-      if (!r.ok) return erreur(r.raison === 'existe' ? 'Quelqu\'un porte déjà ce nom dans cette zone.' : 'Je n\'ai pas pu écrire sa fiche.')
+      if (!r.ok) return erreur(r.raison === 'existe' ? 'Quelqu\'un porte déjà ce nom dans ce bureau.' : 'Je n\'ai pas pu écrire sa fiche.')
       const c = r.equipe.find(x => x.zone === p.zone && r.chemin.replace(/\\/g, '/').endsWith('/' + x.fichier + '.md'))
       if (c) await api.habiller(c.zone, c.fichier, { teinte: p.teinte, accessoire: p.accessoire })
       S.jouer('tampon'); setTimeout(() => S.jouer('pousse'), 500)
       M.imaginer(''); await relire()
       const id = c && c.zone + '|' + c.fichier
-      if (id) { ouvrir({ nom: 'ne', id, titre: `${p.nom} est là`, sous: 'Il ne se souvient de rien entre deux notes : dis-lui toujours ce qu\'il doit savoir.', portrait: M.portrait({ teinte: p.teinte, accessoire: p.accessoire, ia: p.executant }), vue: ['collegue', id], corps: [], pied: [bouton('Lui écrire', () => ecranEcrire(id), { sorte: 'fort', ic: 'plume' }), bouton('Plus tard', fermer)] }); M.sauter(id) } else fermer()
+      const neuf = !D.etat.style && !D.etat.niveau && !D.etat.precision // jamais dit : c'est le moment, puisqu'il va écrire
+      if (id) { ouvrir({ nom: 'ne', id, titre: `${p.nom} est là`, sous: neuf ? 'Avant ta première note : comment doit-il te parler ?' : 'Il ne se souvient de rien entre deux notes : dis-lui toujours ce qu\'il doit savoir.', portrait: M.portrait({ teinte: p.teinte, accessoire: p.accessoire, ia: p.executant }), vue: ['collegue', id], corps: neuf ? champsProfil() : [], pied: [bouton('Lui écrire', () => ecranEcrire(id), { sorte: 'fort', ic: 'plume' }), bouton('Plus tard', fermer)] }); M.sauter(id) } else fermer()
       if (p.executant === 'claude' && p.acces.length === 1) souvenir('cadenas')
       if (/reli|relecture|v[eé]rif|corrig|contr[oô]l/i.test(p.mission)) souvenir('lunettes')
     }
@@ -549,7 +652,7 @@
       champ('C\'est réussi quand', texte(n.critere, x => { n.critere = x; touche() }, { lignes: 2 })),
       champ('Il ne doit jamais', texte(n.interdits, x => { n.interdits = x; touche() }, { lignes: 3, max: 900 }), 'Une règle par ligne.'),
       v.ia === 'claude' ? [champ('Son modèle', choix([['haiku', 'Haiku', 'Vif et économe'], ['sonnet', 'Sonnet', 'Réfléchit mieux']], n.modele, x => { n.modele = x; touche() }, { sorte: 'cartes', nom: 'Modèle' })),
-        champ('Ses droits', choix([['ecrire', 'Créer des fichiers dans sa zone']], n.ecrit ? ['ecrire'] : [], x => { n.ecrit = x.includes('ecrire'); touche() }, { multiple: true, nom: 'Droits' }), v.web ? 'Il peut aussi chercher sur internet.' : '')] : el('p.avis', `Il confie son travail à ${nomIA(v.ia)}, puis le relit. ${SILHOUETTE[v.ia] || ''}`),
+        champ('Ses droits', choix([['ecrire', 'Créer des fichiers dans son bureau']], n.ecrit ? ['ecrire'] : [], x => { n.ecrit = x.includes('ecrire'); touche() }, { multiple: true, nom: 'Droits' }), v.web ? 'Il peut aussi chercher sur internet.' : '')] : el('p.avis', `Il confie son travail à ${nomIA(v.ia)}, puis le relit. ${SILHOUETTE[v.ia] || ''}`),
       champ('Sa couleur', choix(Object.entries(J.TEINTES).map(([k, h]) => [k, el('i', { style: { background: h }, title: k })]), a.teinte, x => { a = { ...a, teinte: x }; habiller() }, { sorte: 'teintes', nom: 'Couleur' })),
       champ('Il porte', choix(J.ACCESSOIRES, a.accessoire, x => { a = { ...a, accessoire: x }; habiller() }, { nom: 'Accessoire' })),
       el('details', el('summary', 'Le fichier'), el('p.aide', f.chemin), el('pre', f.contenu)),
@@ -626,7 +729,8 @@
     }
     const astuces = ['Colle le texte dans la note, ou joins le document : une IA qui a la source sous les yeux invente beaucoup moins.', 'Dis toujours la forme que tu attends : « en 5 lignes », « dans un tableau ». C\'est le repère qu\'on oublie le plus.', 'Ne mets jamais un mot de passe dans une note. Une IA n\'en a pas besoin pour t\'aider.', 'Avant d\'utiliser une réponse importante, vérifie un chiffre ou un nom au hasard. S\'il est faux, vérifie tout.', 'Une réponse presque bonne ? Réponds en une phrase plutôt que de tout recommencer.']
     ouvrir({ nom: 'clawd', titre: 'Clawd', sous: 'Fait tourner l\'open space', portrait: M.portrait({}, true), vue: ['guide'], corps: [
-      el('p.redige', !tous().length ? 'Le café est prêt, mais il n\'y a encore personne. Embauche un collègue pour une chose que tu refais souvent.' : liste.length ? 'J\'ai fait le tour des zones. Voilà ce que j\'ai remarqué.' : 'J\'ai fait le tour des zones : tout va bien. Va prendre un café.'),
+      el('p.redige', !tous().length ? 'Le café est prêt, mais il n\'y a encore personne. Embauche un collègue pour une chose que tu refais souvent.' : liste.length ? 'J\'ai fait le tour des bureaux. Voilà ce que j\'ai remarqué.' : 'J\'ai fait le tour des bureaux : tout va bien. Va prendre un café.'),
+      !D.notes && !D.maison.reglages.visite && el('div', bouton('Reprendre le guide', async () => { await regler({ visite: true }); fermer(); fil(); voirClaude() }, { ic: 'suite' })),
       liste.slice(0, 4).map(o => el('div.avis', el('p', o.texte), action(o) && el('div', { style: { 'margin-top': '9px' } }, action(o)))),
       el('details', el('summary', 'Une astuce à la pause café'), el('p', astuces[new Date().getDate() % astuces.length]))],
       pied: tous().length ? null : bouton('Embaucher un collègue', () => ecranAllumer(), { sorte: 'fort', ic: 'embaucher' }) })
@@ -637,27 +741,37 @@
   // ---------------------------------------------------------------------------
   async function ecranClaude() {
     ouvrir({ nom: 'claude', titre: 'Claude Code', sous: 'C\'est lui qui fait vivre les collègues.', portrait: M.portrait({}, true), vue: ['guide'], corps: el('p.aide', 'Je regarde s\'il est là…') })
-    claude = await window.claude.etat()
+    const la = await voirClaude()
     if (!surFeuille('claude')) return
-    const c = claude, pret = c.installe && c.connecte && c.adapte !== false
+    const c = claude
     const encore = bouton('Vérifier de nouveau', ecranClaude)
-    ouvrir({ nom: 'claude', titre: pret ? 'Tout est prêt' : 'Il manque une étape', sous: 'Claude Code fait vivre les collègues.', portrait: M.portrait({}, true), vue: ['guide'], corps: [
+    ouvrir({ nom: 'claude', titre: la ? 'Tout est prêt' : 'Relier Claude', sous: 'Claude Code est le programme qui fait vivre les collègues.', portrait: M.portrait({}, true), vue: ['guide'], corps: [
       !c.installe ? [el('p', 'Claude Code n\'est pas installé sur cet ordinateur. C\'est un programme gratuit d\'Anthropic, à utiliser avec un compte Claude payant. Si tu cliques, une fenêtre s\'ouvre et lance la commande officielle :'), el('details', { open: true }, el('summary', 'La commande'), el('pre', c.commande)), el('div.rangee', bouton('Installer Claude Code', () => window.claude.installer(), { sorte: 'fort' }), bouton('Lire l\'aide officielle', () => window.claude.aide(), { sorte: 'nu' }))]
         : !c.connecte ? [el('p', 'Claude Code est installé, mais pas encore relié à ton compte. Si tu cliques, ton navigateur s\'ouvre sur la page officielle. OpenSpace ne voit jamais ton mot de passe.'), el('div', bouton('Me connecter', () => window.claude.connecter(), { sorte: 'fort' }))]
           : c.adapte === false ? [el('p', 'Le compte relié est gratuit : il ne permet pas d\'utiliser Claude Code. Il faut un abonnement Pro ou Max, ou un compte API.'), el('div', bouton('Voir les offres', () => window.claude.offres()))]
             : [el('p', `Version ${c.version}, connecté${c.abonnement ? ` avec l'offre ${c.abonnement}` : ''}. Tes collègues peuvent travailler.`), c.cleApi && el('p.avis', 'Une clé API est enregistrée sur cet ordinateur : tes notes peuvent être facturées sur cette clé plutôt que sur ton abonnement.')]],
-      pied: pret ? [bouton(tous().length ? 'Écrire une note' : 'Embaucher un collègue', () => tous().length ? ecranEcrire() : ecranAllumer(), { sorte: 'fort' }), encore] : [encore, bouton('Plus tard', fermer, { sorte: 'nu' })] })
+      pied: la ? [bouton(tous().length ? 'Écrire une note' : 'Embaucher un collègue', () => tous().length ? ecranEcrire() : ecranAllumer(), { sorte: 'fort' }), encore] : [encore, bouton('Plus tard', fermer, { sorte: 'nu' })] })
+  }
+
+  /** Comment on me parle : trois réponses libres, gardées dès qu'elles changent. */
+  function champsProfil() {
+    const P = {}; let m = 0
+    const garder = () => { clearTimeout(m); m = setTimeout(async () => { const x = await api.profil(P); if (x.ok) D.etat = x.etat }, 400) }
+    return [
+      champ('Quand on t\'explique, tu préfères', choix(window.Accueil.STYLES, D.etat.style, v => { P.style = v; garder() }, { nom: 'Style' })),
+      champ('As-tu déjà utilisé une IA ?', choix(window.Accueil.NIVEAUX, D.etat.niveau, v => { P.niveau = v; garder() }, { nom: 'Niveau' })),
+      champ('Autre chose à savoir sur toi ?', texte(D.etat.precision, v => { P.precision = v; garder() }, { lignes: 2, max: 160, exemple: 'Des phrases courtes, et un schéma quand c\'est possible' }), 'Facultatif. Tous tes collègues lisent ça avant chaque note.'),
+    ]
   }
 
   async function ecranReglages() {
-    const r = D.maison.reglages, ia = await api.ia(), P = { prenom: D.etat.prenom, niveau: D.etat.niveau, style: D.etat.style }
+    const r = D.maison.reglages, ia = await api.ia(), P = { prenom: D.etat.prenom }
     const curseur = (nom, cle) => el('label.curseur', el('span', nom), el('input', { type: 'range', min: 0, max: 1, step: 0.05, value: r[cle], oninput: e => { S.regler({ [cle]: Number(e.target.value) }) }, onchange: async e => { await regler({ [cle]: Number(e.target.value) }); S.jouer('carillon') } }))
     let m = 0; const profil = () => { clearTimeout(m); m = setTimeout(async () => { const x = await api.profil(P); if (x.ok) D.etat = x.etat }, 500) }
     const trouvees = ia.filter(x => x.trouve)
     ouvrir({ nom: 'reglages', titre: 'Réglages', corps: [
       champ('Ton prénom', texte(P.prenom, v => { P.prenom = v; profil() }, { max: 40 })),
-      champ('On t\'explique', choix(window.Accueil.STYLES, P.style, v => { P.style = v; profil() }, { nom: 'Style' }), 'Tes collègues lisent ça avant chaque note.'),
-      champ('L\'IA et toi', choix(window.Accueil.NIVEAUX, P.niveau, v => { P.niveau = v; profil() }, { nom: 'Niveau' })),
+      ...champsProfil(),
       el('div.champ', el('span.champ-titre', 'L\'ambiance'), curseur('Sons', 'sons'), curseur('Musique', 'musique'), choix([['calme', 'Sans neige ni feuilles qui tombent']], r.calme ? ['calme'] : [], v => regler({ calme: v.includes('calme') }), { multiple: true, nom: 'Calme' })),
       el('div.champ', el('span.champ-titre', 'Les voisins'), trouvees.length ? choix(trouvees.map(x => [x.cle, visageIA(x.cle, { teinte: 'ocre', accessoire: 'rien' })]), trouvees.filter(x => x.actif).map(x => x.cle), async v => { for (const x of trouvees) if (x.actif !== v.includes(x.cle)) { x.actif = !x.actif; await api.activerIA(x.cle, x.actif) } await relire() }, { multiple: true, sorte: 'ias', nom: 'Autres IA' }) : null,
         el('small.aide', trouvees.length ? 'Ces IA sont installées sur ton ordinateur. Coche celles à qui un collègue peut confier du travail : sa silhouette change selon l\'IA.' : 'Aucune autre IA trouvée sur cet ordinateur. Antigravity et Codex peuvent se relier ici.')),
@@ -672,6 +786,7 @@
     await relire(); appliquerReglages()
     $('barre').hidden = $('coin').hidden = false
     M.vue('maison')
+    if (premierPas()) voirClaude() // le guide reprend là où il en était
   }
-  window.Interface = { relire, entrer, souvenir, direClawd, mot, fermer, ecranAllumer, ecranClaude, ecranEcrire, ecranReserve, ecranEtagere, ecranClawd, ecranReglages, ecranCourrier, ecranMaison, ecranPiece, ecranFiche, ecranBalance, ecranLettre, ouvrirCollegue, donnees: () => D, travaux }
+  window.Interface = { relire, entrer, souvenir, noms, regarder, fil, voirClaude, annoncer, exemplesBureaux, direClawd, mot, fermer, ecranAllumer, ecranClaude, ecranEcrire, ecranReserve, ecranEtagere, ecranClawd, ecranReglages, ecranCourrier, ecranMaison, ecranPiece, ecranFiche, ecranBalance, ecranLettre, ouvrirCollegue, donnees: () => D, travaux }
 })()

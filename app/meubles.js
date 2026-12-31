@@ -216,6 +216,87 @@
         x.fillStyle = 'rgba(255,255,255,.35)'; x.fillRect(l * 0.1, h * 0.86, l * 0.8, 3); x.fillRect(l * 0.1, h * 0.12, l * 0.3, 6)
       })
     },
+    // ---- ceux qui arrivent quand le nom du bureau en parle (voir Jeu.decorDe) ----
+    code(g, a) {
+      const b = groupe(-2.2, 0, -1.5, g); ombrePied(1.3, 1.1, 0, 0.05, b, 0.5)
+      boite(0.84, 1.95, 0.56, '#343a4a', 0, 0.03, 0, b, 0.05); boite(0.7, 1.76, 0.04, '#22263a', 0, 0.13, 0.27, b, 0.02)
+      for (let i = 0; i < 7; i++) { // une armoire de serveurs : des tiroirs, et de petites lumières
+        const y = 0.17 + i * 0.245; boite(0.64, 0.19, 0.05, i % 3 === 1 ? '#5a6480' : '#4a5269', 0, y, 0.285, b, 0.02)
+        for (let k = 0; k < 3; k++) boite(0.028, 0.028, 0.012, ['#8fe0b0', '#ffd27a', '#8fe0b0', '#7fc4e8'][(i + k * 2) % 4], 0.18 + k * 0.055, y + 0.08, 0.312, b, 0.006, { lueur: 1.05 }).castShadow = false
+        for (let k = 0; k < 4; k++) boite(0.06, 0.012, 0.01, '#2b3044', -0.24 + k * 0.08, y + 0.085, 0.312, b, 0.004)
+      }
+      for (const [x, c, k] of [[-0.2, '#cf925a', 0.17], [0.02, '#4c9490', 0.23]]) { const f = maille(geoTore(k, 0.014, Math.PI), matiere(c), x, 1.95, 0.02, b); f.rotation.y = 0.5 }
+      plante(b, 0.26, 0.05, 0.5, '#cf925a', 1.98)
+      cadre(g, 1.72, 1.98, 1.42, 0.92, ACIER, (x, l, h) => {
+        x.fillStyle = '#232844'; x.fillRect(0, 0, l, h); x.fillStyle = '#323959'; x.fillRect(0, 0, l, 26)
+        ;['#e0705c', '#f2c45a', '#7fc79a'].forEach((c, i) => { x.fillStyle = c; x.beginPath(); x.arc(18 + i * 18, 13, 5, 0, 7); x.fill() })
+        const t = ['#f2b06a', '#8fc7c4', '#e8d9b8', '#d98f86', '#a9b7e8']
+        ;[[0, 3, 2], [1, 2, 4], [2, 1, 3, 2], [2, 4, 2], [3, 5], [2, 3, 3], [1, 2], [0, 1, 4]].forEach((m, j) => { let u = 24 + m[0] * 22; m.slice(1).forEach((n, i) => { x.fillStyle = t[(j * 2 + i) % 5]; x.fillRect(u, 42 + j * 22, n * 22, 9); u += n * 22 + 10 }) })
+        x.fillStyle = '#ffe2a0'; x.fillRect(24 + 22 + 60, 42 + 7 * 22 - 3, 7, 15)
+      })
+    },
+    musique(g, a) {
+      const m = groupe(-2.32, 0, -1.5, g); ombrePied(1.1, 0.9, 0, 0, m, 0.45) // l'ampli
+      boite(0.66, 0.62, 0.4, '#3d3a42', 0, 0.03, 0, m, 0.05); boite(0.56, 0.4, 0.03, '#d9c39a', 0, 0.07, 0.2, m, 0.02); boite(0.56, 0.08, 0.03, '#2b2930', 0, 0.51, 0.2, m, 0.012)
+      for (let i = 0; i < 4; i++) { const c = cyl(0.022, 0.022, 0.03, '#efe6d7', -0.18 + i * 0.09, 0.55, 0.215, m); c.rotation.x = Math.PI / 2; c.position.y = 0.55 }
+      const r = maille(geoTore(0.13, 0.012), matiere('#a78b5e'), 0, 0.27, 0.215, m); r.castShadow = false
+      const q = groupe(-1.72, 0.04, -1.32, g); q.rotation.set(-0.16, 0.3, 0.05); ombrePied(0.9, 0.7, 0, 0, q, 0.42) // la guitare, sur son pied
+      for (const [x, y, t] of [[0, 0.36, 0.27], [0, 0.66, 0.2]]) { const c = maille(geoBoule(1, 28), matiere('#c4683f', { rugueux: 0.55 }), x, y, 0, q); c.scale.set(t, t * 0.95, 0.065) }
+      const o = maille(geoCyl(0.075, 0.075, 0.01, 24), matiere('#4a2a22'), 0, 0.55, 0.066, q); o.rotation.x = Math.PI / 2
+      boite(0.16, 0.03, 0.03, '#4a2a22', 0, 0.3, 0.062, q, 0.01); boite(0.066, 0.86, 0.045, '#6d4632', 0, 0.62, 0.04, q, 0.015); boite(0.11, 0.2, 0.04, '#4a2a22', 0, 1.47, 0.03, q, 0.018)
+      for (let i = 0; i < 5; i++) boite(0.062, 0.008, 0.008, '#d9c39a', 0, 0.82 + i * 0.13, 0.064, q, 0.002)
+      for (const s of [-1, 1]) for (let i = 0; i < 3; i++) boule(0.017, '#efe6d7', s * 0.068, 1.52 + i * 0.05, 0.03, q)
+      for (const s of [-1, 1]) { const p = cyl(0.014, 0.014, 0.5, ACIER, s * 0.17, -0.02, -0.12, q); p.rotation.set(0.35, 0, s * -0.3) }
+      const disque = (x, y, c, t) => { const d = groupe(x, y, FOND + 0.03, g); d.rotation.x = Math.PI / 2; cyl(t, t, 0.02, '#26242b', 0, 0, 0, d, { rugueux: 0.4 }); maille(geoTore(t * 0.72, 0.004), matiere('#4a4751'), 0, 0.021, 0, d, false).rotation.x = Math.PI / 2; cyl(t * 0.36, t * 0.36, 0.022, c, 0, 0.001, 0, d); cyl(0.014, 0.014, 0.024, '#efe6d7', 0, 0.002, 0, d) }
+      disque(1.32, 2.2, '#d99a45', 0.3); disque(1.98, 2.32, '#4c9490', 0.25); disque(1.86, 1.72, '#c96a50', 0.22)
+    },
+    atelier(g, a) {
+      const c = groupe(-2.12, 0, -1.28, g); c.rotation.y = 0.42; ombrePied(1.4, 1.2, 0, 0, c, 0.42) // le chevalet
+      for (const s of [-1, 1]) { const p = cyl(0.028, 0.034, 1.72, a.bois, s * 0.25, 0, 0.06, c); p.rotation.z = s * 0.13 }
+      const p = cyl(0.028, 0.034, 1.66, a.bois, 0, 0, -0.26, c); p.rotation.x = 0.24; boite(0.9, 0.05, 0.13, a.bois, 0, 0.62, 0.12, c, 0.02)
+      const t = groupe(0, 1.1, 0.13, c); t.rotation.x = -0.09; maille(geoBoite(0.96, 0.78, 0.05, 0.012), matiere('#fffaf0'), 0, -0.02, 0, t)
+      const d = maille(O.garder('plan1', () => new T.PlaneGeometry(1, 1)), O.eclairer(new T.MeshStandardMaterial({ map: O.toile(300, 244, (x, l, h) => {
+        x.fillStyle = '#f7dcae'; x.fillRect(0, 0, l, h); x.fillStyle = '#f0a25e'; x.beginPath(); x.arc(l * 0.66, h * 0.36, 34, 0, 7); x.fill()
+        ;[['#8fb7b0', 0.5], ['#5d9187', 0.64], ['#d98f6f', 0.78]].forEach(([k, v], i) => { x.fillStyle = k; x.beginPath(); x.moveTo(0, h); x.lineTo(0, h * v); x.bezierCurveTo(l * 0.3, h * (v - 0.2 + i * 0.06), l * 0.55, h * (v + 0.16), l, h * (v - 0.07)); x.lineTo(l, h); x.fill() })
+        x.fillStyle = '#fffaf0'; x.beginPath(); x.moveTo(l, h * 0.2); x.lineTo(l, h); x.lineTo(l * 0.83, h); x.quadraticCurveTo(l * 0.9, h * 0.6, l, h * 0.2); x.fill() // pas fini : il reste un coin blanc
+      }), roughness: 1 })), 0, -0.02, 0.028, t, false); d.scale.set(0.9, 0.72, 1)
+      const s = groupe(-1.42, 0, -0.98, g); ombrePied(0.7, 0.6, 0, 0, s, 0.4); cyl(0.19, 0.19, 0.045, a.bois, 0, 0.44, 0, s); for (const k of [0, 2.1, 4.2]) { const j = cyl(0.018, 0.022, 0.45, a.bois, Math.cos(k) * 0.13, 0, Math.sin(k) * 0.13, s); j.rotation.set(Math.sin(k) * 0.1, 0, -Math.cos(k) * 0.1) }
+      cyl(0.075, 0.065, 0.14, '#7fa5a3', 0.03, 0.485, 0, s); ['#c96a50', '#e2b25c', '#5b83b0', '#8f9a58'].forEach((k, i) => { const j = cyl(0.01, 0.01, 0.2, a.bois, 0.03 + (i - 1.5) * 0.026, 0.58, (i % 2) * 0.03 - 0.01, s); j.rotation.z = (1.5 - i) * 0.16; const e = cyl(0.004, 0.017, 0.06, k, 0.03 + (i - 1.5) * 0.06, 0.765, (i % 2) * 0.03 - 0.01, s); e.rotation.z = j.rotation.z })
+      cadre(g, 1.75, 1.95, 1.42, 0.96, a.bois, (x, l, h) => { // le mur d'outils
+        x.fillStyle = '#ead7b6'; x.fillRect(0, 0, l, h); x.fillStyle = 'rgba(120,85,60,.28)'; for (let i = 0; i < 15; i++) for (let j = 0; j < 10; j++) { x.beginPath(); x.arc(16 + i * 24, 16 + j * 24, 2.6, 0, 7); x.fill() }
+        x.lineCap = x.lineJoin = 'round'; const tr = (c, e, ...pts) => { x.strokeStyle = c; x.lineWidth = e; x.beginPath(); pts.forEach(([u, v], i) => x[i ? 'lineTo' : 'moveTo'](u, v)); x.stroke() }
+        tr('#8a93a5', 9, [70, 40], [92, 118]); tr('#8a93a5', 9, [102, 40], [80, 118]); x.strokeStyle = '#c9594c'; x.lineWidth = 9; for (const u of [68, 106]) { x.beginPath(); x.ellipse(u, 142, 15, 21, u < 80 ? 0.4 : -0.4, 0, 7); x.stroke() }
+        tr('#a5764d', 13, [160, 88], [160, 178]); tr('#5f6a80', 24, [140, 62], [184, 62]); tr('#5f6a80', 12, [186, 54], [196, 74])
+        tr('#e2b25c', 20, [240, 46], [240, 184]); x.fillStyle = '#8b6a35'; for (let j = 0; j < 9; j++) x.fillRect(232, 50 + j * 15, j % 2 ? 8 : 14, 3)
+        tr('#7fa5a3', 11, [292, 104], [292, 180]); tr('#c4c8d2', 7, [292, 46], [292, 100]); tr('#c96a50', 5, [322, 60], [334, 60], [334, 150], [322, 150])
+      })
+    },
+    ecriture(g, a) {
+      const t = groupe(-2.05, 0, -1.25, g); t.rotation.y = 0.28; ombrePied(1.5, 1.2, 0, 0, t, 0.45) // la machine à écrire, sur sa petite table
+      boite(1.0, 0.05, 0.62, a.bois, 0, 0.6, 0, t, 0.02); for (const x of [-0.44, 0.44]) for (const z of [-0.25, 0.25]) cyl(0.022, 0.018, 0.6, a.bois, x, 0, z, t)
+      const m = groupe(-0.12, 0.65, 0.02, t); boite(0.5, 0.11, 0.42, '#4c9490', 0, 0, 0, m, 0.045); const v = boite(0.46, 0.1, 0.22, '#5aa6a1', 0, 0.09, -0.08, m, 0.04); v.rotation.x = -0.1
+      const r = maille(geoCyl(0.042, 0.042, 0.56, 18), matiere('#2f323c'), 0, 0.22, -0.13, m); r.rotation.z = Math.PI / 2
+      for (const s of [-1, 1]) { const b = maille(geoCyl(0.05, 0.05, 0.03, 16), matiere('#efe6d7'), s * 0.29, 0.22, -0.13, m); b.rotation.z = Math.PI / 2 }
+      const f = boite(0.32, 0.36, 0.008, '#fffaf0', 0, 0.23, -0.16, m, 0.003); f.rotation.x = -0.2; for (let i = 0; i < 4; i++) { const l = boite(0.22 - (i % 2) * 0.05, 0.012, 0.004, '#8b8592', -0.02, 0.44 - i * 0.05, -0.176 + i * 0.01, m, 0.001); l.rotation.x = -0.2 }
+      for (let j = 0; j < 3; j++) for (let i = 0; i < 8; i++) cyl(0.019, 0.019, 0.022, '#fbf3e4', -0.18 + i * 0.051 + j * 0.012, 0.105 - j * 0.004, 0.06 + j * 0.052, m)
+      ;[['#c9685a', 0.3], ['#e2b25c', 0.27], ['#5f8a8b', 0.31]].forEach(([c, l], i) => { boite(l, 0.06, 0.2, c, 0.33, 0.65 + i * 0.06, 0.02, t, 0.012).rotation.y = (i - 1) * 0.2 })
+      const pile = groupe(-1.2, 0, -1.55, g); ombrePied(0.6, 0.5, 0, 0, pile, 0.4); for (let i = 0; i < 6; i++) boite(0.36 - (i % 3) * 0.03, 0.075, 0.26, LIVRES[(i * 3) % 8], (i % 2) * 0.03, i * 0.075, 0, pile, 0.012).rotation.y = (i % 3 - 1) * 0.16
+      const e = groupe(1.75, 2.35, FOND + 0.03, g); boite(1.5, 0.014, 0.014, ACIER, 0, 0, 0, e, 0.004) // des pages qui sèchent sur un fil
+      ;[-0.5, 0, 0.5].forEach((x, k) => { const q = groupe(x, 0, 0.012, e); q.rotation.z = [0.05, -0.03, 0.04][k]; boite(0.36, 0.5, 0.008, '#fffaf0', 0, -0.52, 0, q, 0.003); boite(0.05, 0.07, 0.03, '#cf925a', 0, -0.045, 0.012, q, 0.008); for (let i = 0; i < 6; i++) boite(0.26 - ((i + k) % 3) * 0.05, 0.014, 0.004, i === 0 ? '#c9594c' : '#a39bab', -0.02, -0.13 - i * 0.055, 0.007, q, 0.001) })
+    },
+    vie(g, a) {
+      const c = groupe(-2.2, 0, -1.5, g); ombrePied(1.4, 1.1, 0, 0, c, 0.45) // un buffet, des bocaux, une grande plante
+      boite(1.0, 0.78, 0.46, a.bois, 0, 0.06, 0, c, 0.04); for (const s of [-1, 1]) { boite(0.44, 0.62, 0.03, '#e8d6b8', s * 0.235, 0.13, 0.235, c, 0.02); boule(0.022, '#e0b35c', s * 0.05, 0.46, 0.262, c) }
+      ;[['#e2a95c', -0.36, 0.2], ['#a9583f', -0.17, 0.26], ['#8f9a58', 0.01, 0.17]].forEach(([k, x, h]) => { cyl(0.075, 0.075, h, k, x, 0.85, 0.03, c, { rugueux: 0.4 }); cyl(0.08, 0.08, 0.035, '#f0dfc2', x, 0.84 + h, 0.03, c) })
+      plante(c, 0.32, 0.0, 0.62, '#c9795f', 0.84)
+      const p = groupe(-1.28, 0, -1.45, g); ombrePied(0.8, 0.7, 0, 0, p, 0.4); maille(geoTour([[0, 0], [0.17, 0.01], [0.21, 0.18], [0.19, 0.34], [0.15, 0.33], [0, 0.3]]), matiere('#d9bb82'), 0, 0, 0, p); plante(p, 0, 0, 0.92, '#d9bb82', 0.05)
+      const b = boule(0.17, '#c96a50', 1.2, 0.17, -1.5, g); maille(geoTore(0.171, 0.008), matiere('#fbf3e4'), 0, 0, 0, b, false).rotation.x = 1.1; ombrePied(0.5, 0.45, 1.2, -1.5, g, 0.4)
+      cadre(g, 1.75, 1.98, 1.3, 0.9, a.bois, (x, l, h) => { // le calendrier de la maison
+        x.fillStyle = '#fffaf0'; x.fillRect(0, 0, l, h); x.fillStyle = '#c96a50'; x.fillRect(0, 0, l, 40); x.fillStyle = 'rgba(255,250,240,.85)'; x.fillRect(l * 0.34, 16, l * 0.32, 9)
+        const n = 6, u = (l - 36) / n, v = (h - 66) / 4; x.strokeStyle = '#e3d3b8'; x.lineWidth = 3; for (let i = 0; i <= n; i++) { x.beginPath(); x.moveTo(18 + i * u, 52); x.lineTo(18 + i * u, 52 + 4 * v); x.stroke() } for (let j = 0; j <= 4; j++) { x.beginPath(); x.moveTo(18, 52 + j * v); x.lineTo(l - 18, 52 + j * v); x.stroke() }
+        ;[[0, 0, '#8f9a58'], [2, 0, '#e2b25c'], [4, 1, '#5b83b0'], [1, 1, '#c98489'], [3, 2, '#8f9a58'], [5, 2, '#c96a50'], [0, 3, '#5b83b0'], [2, 3, '#e2b25c']].forEach(([i, j, c]) => { x.fillStyle = c; x.beginPath(); x.arc(18 + (i + 0.5) * u, 52 + (j + 0.5) * v, 12, 0, 7); x.fill() })
+      })
+    },
   }
 
   /** Un poste de travail : un bureau, un siège, et l'ordinateur qui s'allume quand il travaille. */
@@ -242,9 +323,9 @@
     return { g, halo: h }
   }
 
-  function piece(g, cle, a, ciel, colline) {
+  function piece(g, decor, a, ciel, colline) {
     tapis(g, a.tapis, 0.1, 0.5, 4.3, 2.35)
-    ;(DECORS[cle] || DECORS.autre)(g, a)
+    ;(DECORS[decor] || DECORS.autre)(g, a)
     baie(g, -0.42, 1.8, ciel, colline)
     suspension(g, 0.2, 0.1, 2.9)
   }

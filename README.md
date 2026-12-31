@@ -2,7 +2,8 @@
 
 **Un open space où des IA travaillent pour toi.** OpenSpace est une appli
 gratuite, à mi-chemin entre le jeu et l'outil :
-- chaque **zone** est un de tes chantiers (études, travail, projet perso…) ;
+- chaque **bureau** est un de tes sujets ou un de tes projets : tes cours, un
+  site web, un voyage, ton potager… C'est toi qui leur donnes un nom ;
 - dedans travaillent tes **collègues**. Chacun est un vrai agent Claude Code,
   avec une seule mission ;
 - tu leur écris des **notes**, ils travaillent, ils te répondent ;
@@ -24,8 +25,8 @@ leur confier son travail. Sa forme te le dit : quatre pattes pour Claude, il
 
 | | |
 |---|---|
-| 🏢 **Agrandir l'open space** | Une zone par chantier, douze au plus. Chaque zone est un vrai dossier sur ton ordinateur, et tu choisis son décor. |
-| 🤝 **Embaucher un collègue** | Tu lui donnes une mission, ce qu'il ne doit jamais faire, et à quoi on voit que c'est réussi. Pas d'idée ? Il y en a de toutes prêtes. |
+| 🏢 **Agrandir l'open space** | Un bureau par sujet ou par projet, douze au plus. Chaque bureau est un vrai dossier sur ton ordinateur. Ses meubles suivent son nom, et tu choisis ses murs. |
+| 🤝 **Embaucher un collègue** | Tu lui donnes une mission avec tes mots, ce qu'il ne doit jamais faire, et à quoi on voit que c'est réussi. Pas d'idée ? Il y a des exemples pour chaque bureau. |
 | ✉️ **Écrire une note** | Trois sceaux t'aident à bien demander : **quoi**, **sur quoi**, **ce que tu attends**. Tu peux joindre un document. |
 | 👀 **Regarder travailler** | Tu vois ce qu'il lit et ce qu'il écrit, en direct. Tu peux l'arrêter, ou lui répondre « plus court ». |
 | ☕ **Surveiller la réserve** | Une tasse de café = 10 000 tokens, les petits morceaux de mots qu'une IA lit et écrit. Tu peux te fixer une réserve par jour. |
@@ -66,20 +67,29 @@ dépôt : le `.exe` pour Windows, le `.dmg` pour Mac.
 
 ## Le premier lancement
 
-1. **Les bureaux sont dans le noir.** Reste appuyé sur l'interrupteur pour allumer.
-2. **Clawd te pose quelques questions** sur toi et sur ce que tu veux faire.
-   Les zones de ton open space s'installent pendant que tu réponds.
-3. **Tu embauches ton premier collègue**, et tu lui écris.
+Les bureaux sont dans le noir : reste appuyé sur l'interrupteur pour allumer.
+Clawd te montre alors le chemin, en trois étapes :
 
-S'il manque Claude Code, Clawd te le dit et un bouton s'en occupe :
+1. **Tes bureaux.** Tu écris sur quoi tu travailles, ou tu prends un exemple.
+   Chaque bureau s'installe pendant que tu écris.
+2. **Ton premier collègue.** Tu dis ce que tu veux lui confier, ou tu pars d'un
+   exemple.
+3. **Ta première note.** Tu lui demandes quelque chose, il te répond.
+
+Une petite bande en haut de l'écran te dit où tu en es. Tu peux la ranger, et la
+reprendre plus tard auprès de Clawd. Rien n'est écrit sur ton ordinateur avant
+que tu dises oui.
+
+S'il manque Claude Code, le chemin a une étape de plus, et un bouton s'en
+occupe :
 - **installer** : une fenêtre s'ouvre et lance l'installeur officiel
   d'Anthropic ;
 - **se connecter** : la connexion de Claude s'ouvre dans ton navigateur.
 
 Ton mot de passe ne passe jamais par OpenSpace.
 
-**Tu avais déjà une version d'avant ?** Tes zones, ton équipe et ton carnet sont
-repris tels quels.
+**Tu avais déjà une version d'avant ?** Tes bureaux, ton équipe et ton carnet
+sont repris tels quels.
 
 ## Ce que ça coûte
 
@@ -108,8 +118,8 @@ Chaque note a une **limite** annoncée avant l'envoi : 0,10 $ avec Haiku,
 ## Tes données
 
 - **Tout reste sur ton ordinateur**, dans le dossier `Documents/OpenSpace` :
-  - tes chantiers, une zone par dossier ;
-  - les fiches de tes collègues (dans `.claude/agents` de chaque chantier) ;
+  - un dossier par bureau ;
+  - les fiches de tes collègues (dans `.claude/agents` de chaque bureau) ;
   - ton courrier, et le carnet de ce qui a été consommé ;
   - tes réglages.
 - **OpenSpace n'envoie rien sur internet** : ni statistiques, ni suivi, ni
@@ -149,9 +159,13 @@ token.
 **L'appli rame, ou les mouvements me gênent.**
 Réglages → « Sans neige ni feuilles qui tombent ».
 
+**Mon projet a avancé : comment le dire à mes collègues ?**
+Clique sur le bureau et change la phrase « Ce que tu y fais, où tu en es ». Ils la
+lisent avant chaque note.
+
 **Mes collègues marchent-ils aussi en dehors d'OpenSpace ?**
 Oui. Leurs fiches sont de vraies fiches d'agents Claude Code. Ouvre Claude Code
-dans le dossier d'un chantier : ils y sont.
+dans le dossier d'un bureau : ils y sont.
 
 ---
 

@@ -6,7 +6,7 @@
 //
 // Règles :
 //  - les réponses de la page sont revalidées ici
-//  - la zone doit être une zone qui existe vraiment (lue dans .openspace.json)
+//  - le bureau doit exister vraiment (il est relu dans .openspace.json)
 //  - aucun chemin ne sort du dossier OpenSpace
 //  - un agent existant n'est JAMAIS écrasé (création exclusive)
 //  - jamais de ligne tools vide : sans elle, un agent hérite de TOUS les outils
@@ -217,7 +217,7 @@ function contenu(p, piece, prenom, info) {
     `model: ${passerelle ? 'haiku' : MODELE[p.niveau]}`,
     '---',
     '',
-    `Tu es ${p.nom || 'un collègue'}, un petit assistant dans l'open space de ${qui}. Ta zone : « ${piece.nom} ».`,
+    `Tu es ${p.nom || 'un collègue'}, un petit assistant dans l'open space de ${qui}. Ton bureau : « ${piece.nom} ».`,
     '',
     '## Ta mission',
     `${p.mission}.`,
@@ -284,7 +284,7 @@ function embaucher(racine, etat, brut, passerelles = {}) {
   return { ok: true, chemin: plan.chemin, nom: plan.poste.nom, zone: plan.poste.zone }
 }
 
-/** L'équipe réelle : les fiches présentes sur le disque, zone par zone. */
+/** L'équipe réelle : les fiches présentes sur le disque, bureau par bureau. */
 function lireEquipe(racine, etat) {
   const equipe = []
   for (const piece of (etat && Array.isArray(etat.pieces) ? etat.pieces : [])) {
@@ -299,11 +299,13 @@ function lireEquipe(racine, etat) {
       const modele = (texte.match(/^model:\s*(\S+)/m) || [])[1] || ''
       const ia = (texte.match(REPERE_IA) || [])[1] || 'claude'
       const mission = (texte.match(/^## Ta mission\s*\n+([^\n#][^\n]*)/m) || [])[1] || ''
+      const critere = (texte.match(/^## C'est bien fait quand\s*\n+([^\n#][^\n]*)/m) || [])[1] || ''
       const outils = (texte.match(/^tools:\s*(.+)$/m) || [])[1] || ''
       equipe.push({
         zone: piece.cle, nom: ligne(nom, E.MAX_NOM), modele, ia,
         fichier: f.slice(0, -3),                       // ce que --agent attend
         mission: ligne(mission, E.MAX_TEXTE),
+        critere: ligne(critere, E.MAX_TEXTE),
         ecrit: /\b(Write|Edit)\b/.test(outils),         // peut-il créer des fichiers ?
       })
     }
