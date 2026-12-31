@@ -72,7 +72,8 @@ function normaliser(brut) {
       reserve: J.RESERVES.includes(r.reserve) ? r.reserve : 0,
       sons: volume(r.sons, 0.7), musique: volume(r.musique, 0.4),
       calme: r.calme === true,
-      visite: r.visite !== false, // le fil des premières étapes : jusqu'à la fin, ou jusqu'à ce qu'on le range
+      visite: r.visite !== false, // le fil des étapes, en haut : jusqu'à la fin, ou jusqu'à ce qu'on le range
+      guidage: ['guide', 'ensemble', 'pilote'].includes(r.guidage) ? r.guidage : '', // jusqu'où Clawd décide ; vide = pas encore choisi
     },
     ambiances: {}, allures: {}, souvenirs: {}, quota: null,
   }
@@ -183,8 +184,19 @@ function recevoirDocument(dossierPiece, source) {
 // Ouvrir d'un clic, seulement ce qui ne peut pas s'exécuter. Le reste : on montre où il est.
 const OUVRABLES = /\.(txt|md|csv|pdf|png|jpe?g|gif|webp|docx|xlsx|pptx|odt)$/i
 const peutSouvrir = f => OUVRABLES.test(String(f))
+/** Un texte du bureau, à lire dans l'appli. { ok, nom, texte } ou { ok: false, raison }. */
+const MAX_LECTURE = 200_000
+function lireTexte(cible) {
+  if (!/\.(md|txt)$/i.test(String(cible))) return { ok: false, raison: 'format' }
+  let s; try { s = fs.statSync(cible) } catch { return { ok: false, raison: 'absent' } }
+  if (!s.isFile()) return { ok: false, raison: 'absent' }
+  if (s.size > MAX_LECTURE) return { ok: false, raison: 'gros' }
+  return { ok: true, nom: path.basename(cible), texte: fs.readFileSync(cible, 'utf8').replace(/^\uFEFF/, '') }
+}
+/** Une page fabriquée par un collègue : elle s'ouvre dans le navigateur, mais après un vrai oui. */
+const estPage = f => /\.html?$/i.test(String(f))
 
 module.exports = {
   FICHIER, COURRIER, RECUS, ecrirePrudemment, lireJson, lire, regler, decorer, habiller, decouvrir, changer,
-  allureSure, allureParDefaut, garderLettre, lireLettre, lireCourrier, marquerLue, recevoirDocument, peutSouvrir,
+  allureSure, allureParDefaut, garderLettre, lireLettre, lireCourrier, marquerLue, recevoirDocument, peutSouvrir, estPage, lireTexte,
 }

@@ -62,6 +62,14 @@
     ['Un sujet', ['Études', 'Travail', 'Recherche d\'emploi', 'Papiers et budget', 'Musique']],
     ['Un projet', ['Site web', 'Voyage', 'Mémoire', 'Jeu vidéo', 'Potager']],
   ]
+  // Des idées de projet, pour qui a une page blanche : ce qu'on lit, et ce qui s'écrit
+  const PROJETS = [
+    ['Une application pour mon budget', 'Je veux créer une application pour gérer mon budget'],
+    ['Un anniversaire', 'Je veux organiser un anniversaire pour trente personnes'],
+    ['Apprendre la guitare', 'Je veux apprendre la guitare en partant de zéro'],
+    ['Trouver un stage', 'Je cherche un stage et je dois refaire mon CV'],
+    ['Un site pour mon activité', 'Je veux un petit site web pour présenter mon activité'],
+  ]
   // Ce qui se voit dans un bon résultat : à combiner, ou à remplacer par ses mots
   const CRITERES = ['Une page maximum', '5 points au plus', 'Avec 3 exemples concrets', 'Dans un tableau', 'Avec des mots simples', 'Avec les sources']
   // … et de quoi raconter un bureau en une phrase : assez large pour aller à tous ceux du même genre
@@ -138,7 +146,12 @@
     }
   }
 
+  // « Combien de collègues il faut ? », « qui fait quoi ? » : un collègue ne connaît que sa mission, et
+  // répond comme s'il fallait trouver des humains (vu en vrai). C'est le travail de Clawd.
+  const POUR_CLAWD = /\bcombien (de |d')?(collegues?|clawds?|agents?|assistants?|ia)\b|\bqui (fait|fera|doit faire|s'occupe de) quoi\b|\b(reparti[rs]?|distribue[rsz]?) (les|ses|des|nos|mes) (taches|roles)\b/
+  const pourClawd = texte => POUR_CLAWD.test(sansAccent(texte).replace(/’/g, '\'').replace(/\s+/g, ' '))
+
   const tasses = jetons => (Number(jetons) || 0) / TASSE
 
-  return { TASSE, RESERVES, TEINTES, ACCESSOIRES, AMBIANCES, AMBIANCE_DEPART, EXEMPLES, CRITERES, PHRASES, phraseDe, SOUVENIRS, IDEES, ideesPour, decorDe, ambianceDe, reperes, trou, tasses }
+  return { TASSE, RESERVES, TEINTES, ACCESSOIRES, AMBIANCES, AMBIANCE_DEPART, EXEMPLES, PROJETS, CRITERES, PHRASES, phraseDe, SOUVENIRS, IDEES, ideesPour, decorDe, ambianceDe, reperes, trou, pourClawd, tasses }
 })

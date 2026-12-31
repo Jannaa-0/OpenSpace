@@ -239,8 +239,9 @@ function modifier(texte, champs) {
   }
   if (v.ia === 'claude') { // une passerelle garde son terminal et Haiku
     if (c.modele === 'haiku' || c.modele === 'sonnet') t = ecrireEntete(t, 'model', c.modele)
-    if (typeof c.ecrit === 'boolean') {
-      const acces = ['lire', ...(c.ecrit ? ['ecrire'] : []), ...(v.web ? ['web'] : [])]
+    if (typeof c.ecrit === 'boolean' || typeof c.web === 'boolean') {
+      const dit = k => typeof c[k] === 'boolean' ? c[k] : v[k]
+      const acces = ['lire', ...(dit('ecrit') ? ['ecrire'] : []), ...(dit('web') ? ['web'] : [])]
       t = ecrireEntete(t, 'tools', A.outilsDe(acces).join(', '))
     }
   }

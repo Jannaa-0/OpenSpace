@@ -81,6 +81,11 @@ test('modifier : mission (et description), critère, interdits, cerveau, droits 
   assert.deepEqual(v.interdits, ['Ne donne jamais la réponse d\'un exercice.'])
   assert.deepEqual([v.modele, v.ecrit], ['sonnet', true])
   assert.equal(F.lireEntete(r.texte, 'tools'), 'Read, Glob, Grep, Write, Edit')
+  // internet se donne et se retire aussi ; ce dont on ne parle pas ne bouge pas
+  const web = F.modifier(r.texte, { web: true }).texte
+  assert.equal(F.lireEntete(web, 'tools'), 'Read, Glob, Grep, Write, Edit, WebSearch, WebFetch')
+  assert.equal(F.lireEntete(F.modifier(web, { ecrit: false }).texte, 'tools'), 'Read, Glob, Grep, WebSearch, WebFetch')
+  assert.equal(F.lireEntete(F.modifier(web, { web: false }).texte, 'tools'), 'Read, Glob, Grep, Write, Edit')
   assert.equal(r.attention, '')
   assert.ok(F.modifier(avant, { ecrit: true }).attention, 'écrire + « demander d\'abord » : on prévient')
   assert.ok(r.texte.includes('<!-- openspace:nom=Rédac -->'))

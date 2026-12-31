@@ -14,7 +14,9 @@ test('réglages : seules les valeurs connues sont gardées', () => {
   const d = dossier()
   M.regler(d, { reserve: 10, sons: 0.2, musique: 7, calme: 'oui', autre: 'x' })
   const r = M.lire(d).reglages
-  assert.deepEqual(r, { reserve: 10, sons: 0.2, musique: 0.4, calme: false, visite: true })
+  assert.deepEqual(r, { reserve: 10, sons: 0.2, musique: 0.4, calme: false, visite: true, guidage: '' })
+  M.regler(d, { guidage: 'tout' }); assert.equal(M.lire(d).reglages.guidage, '')
+  M.regler(d, { guidage: 'pilote' }); assert.equal(M.lire(d).reglages.guidage, 'pilote')
   M.regler(d, { reserve: 3 })
   assert.equal(M.lire(d).reglages.reserve, 0)
 })
@@ -76,12 +78,24 @@ test('ouvrir d\'un clic : jamais un programme ni un script', () => {
   for (const f of ['a.exe', 'b.ps1', 'c.bat', 'd.html', 'e.js', 'f.lnk', 'pdf', 'x.pdf.exe']) assert.ok(!M.peutSouvrir(f), f)
 })
 
+test('lire un texte dans l\'appli : seulement .md et .txt, jamais trop gros', () => {
+  const d = dossier()
+  fs.writeFileSync(path.join(d, 'guide.md'), '\uFEFF# Le guide\n\nBonjour'); fs.writeFileSync(path.join(d, 'page.html'), '<p>'); fs.writeFileSync(path.join(d, 'enorme.txt'), 'x'.repeat(200_001)); fs.mkdirSync(path.join(d, 'dossier.md'))
+  assert.deepEqual(M.lireTexte(path.join(d, 'guide.md')), { ok: true, nom: 'guide.md', texte: '# Le guide\n\nBonjour' })
+  assert.equal(M.lireTexte(path.join(d, 'page.html')).raison, 'format')
+  assert.equal(M.lireTexte(path.join(d, 'enorme.txt')).raison, 'gros')
+  for (const f of ['absent.md', 'dossier.md']) assert.equal(M.lireTexte(path.join(d, f)).raison, 'absent')
+})
+
 test('les trois repères d\'une note', () => {
   assert.deepEqual(J.reperes('Résume mon cours sur les masques de sous-réseau en 5 points'), { quoi: true, surQuoi: true, attendu: true })
   assert.deepEqual(J.reperes(''), { quoi: false, surQuoi: false, attendu: false })
   assert.equal(J.reperes('bonjour toi').quoi, false)
   assert.equal(J.reperes('Résume', true).surQuoi, true)
   assert.equal(J.reperes('Écris un mail à mon tuteur').attendu, false)
+  // ce que seul Clawd sait faire : l'équipe et le partage du travail
+  for (const t of ['fais moi un plan pour mon site + dis moi combien de collegue il faut', 'Dis-moi combien d’IA il faut', 'Qui fait quoi dans ce projet ?', 'Comment répartir les tâches ?']) assert.equal(J.pourClawd(t), true, t)
+  for (const t of ['Combien de personnes puis-je inviter ?', 'Fais-moi un plan de révision en 5 étapes', 'Combien d\'idées as-tu ?', '']) assert.equal(J.pourClawd(t), false, t)
 })
 
 test('le jeu tient debout : 12 souvenirs, des idées complètes', () => {

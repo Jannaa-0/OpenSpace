@@ -326,13 +326,26 @@
         for (const u of collegues.values()) if (u.zone === q.cle) p.g.add(u.l.g)
       })
     }
-    poserTasses(); poserSouvenirs()
+    poserTasses(); poserSouvenirs(); poserTableaux()
     const apres = [...pieces.values()].map(p => p.x + ',' + p.y).sort().join()
     if (avant !== apres || premiere) { construireToits(); dehors() }
     meublerBureaux(); nettoyerZones(); peindreCiel()
     if (refs.drapeau) refs.drapeau.userData.but = etat.courrier ? 0 : 1.35
   }
 
+  /** Un bureau qui a un projet a son tableau : une carte par étape. projets = { clé : [2, 1, 0, 0] } */
+  function tableaux(projets) { etat.projets = projets; poserTableaux(); nettoyerZones() }
+  function poserTableaux() {
+    for (const p of pieces.values()) {
+      const e = (etat.projets || {})[p.cle] || [], sig = e.join('')
+      if (p.cle === 'foyer' || (p.sigTableau || '') === sig) continue
+      const la = p.tableau; if (la) la.t.jeter()
+      p.sigTableau = sig; p.tableau = null
+      if (!sig) continue
+      const t = M.tableau(p.g, e); O.souder(t.g); zone(t.g, 'tableau', p.cle, 1.8, 1.3, 0.3, 0, 1.98, 0)
+      p.tableau = { t, ne: !etat.prete ? -9 : la ? temps - 0.42 : temps } // il arrive en rebondissant ; une carte cochée le fait frémir
+    }
+  }
   function meublerBureaux() {
     for (const p of pieces.values()) {
       if (p.cle === 'foyer') continue
@@ -351,6 +364,7 @@
   // ---------------------------------------------------------------------------
   /** equipe = [{ id, zone, allure, ia, travaille }] */
   function peupler(equipe) {
+    let nes = 0
     const voulus = new Set(equipe.map(c => c.id))
     for (const [id, u] of collegues) if (!voulus.has(id)) { jeter(u.l.g); collegues.delete(id) }
     for (const c of equipe) {
@@ -362,7 +376,9 @@
         const pris = [...collegues.values()].filter(v => v.zone === c.zone).map(v => v.poste)
         let poste = 0; while (pris.includes(poste)) poste++
         const r = hasard(c.id)
-        u = { id: c.id, zone: c.zone, poste, sig, l: window.Collegues.creer(allure), x: [-0.95, 0.55, 1.5, -1.8, 2.1][poste % 5], z: 0.8 + r() * 0.6, mode: 'repos', attente: 4 + r() * 8, ne: etat.prete ? temps : -9 }
+        u = { id: c.id, zone: c.zone, poste, sig, l: window.Collegues.creer(allure), x: [-0.95, 0.55, 1.5, -1.8, 2.1][poste % 5], z: 0.8 + r() * 0.6, mode: 'repos', attente: 4 + r() * 8, ne: etat.prete ? temps + 0.4 * nes++ : -9 } // l'un après l'autre
+        // sa place habituelle est prise par quelqu'un qui s'est promené : il se met à côté
+        if ([...collegues.values()].some(v => v.zone === c.zone && Math.abs(v.l.g.position.x - u.x) < 0.95)) [u.x, u.z] = placeLibre(u)
         u.bx = u.x; u.bz = u.z; u.l.g.position.set(u.x, 0, u.z)
         p.g.add(u.l.g); collegues.set(c.id, u); marquer(u)
       }
@@ -382,17 +398,24 @@
       u.bx = x; u.bz = z - 0.52
       // on passe par le côté du bureau, pas à travers
       u.via = u.z > z ? [x - 0.86, z + 0.35, x - 0.8, z - 0.5] : null
-    } else { u.l.travailler(false); u.via = null; const [x, z] = POSTES[Math.min(u.poste, MAX_POSTES - 1)]; u.via = [x - 0.8, z - 0.5, x - 0.86, z + 0.35]; u.bx = x * 0.7; u.bz = 1.15; u.attente = 5 }
+      degager(u)
+    } else { u.l.travailler(false); u.via = null; const [x, z] = POSTES[Math.min(u.poste, MAX_POSTES - 1)]; u.via = [x - 0.8, z - 0.5, x - 0.86, z + 0.35]; u.bx = x * 0.7; u.bz = 1.15; u.attente = 5; if (enVue(u)) degager(u) }
   }
   const courrier = (id, oui) => { const u = collegues.get(id); if (u) { u.l.courrier(oui); if (oui) u.l.sauter() } }
 
+  /** Debout en (x, z), on cacherait v, là où il est ou là où il va : la caméra regarde de face, un peu par la droite. */
+  const devant = (x, z, vx, vz) => z > vz - 0.3 && Math.abs(x - vx - (z - vz) * 0.2) < 1
+  const cache = (x, z, v) => devant(x, z, v.bx, v.bz) || devant(x, z, v.x, v.z)
+  /** Celui qu'on regarde, et ceux qui travaillent : personne ne se plante devant. */
+  const enVue = v => v.mode === 'travail' || (cam.type === 'collegue' && cam.cle === v.id)
+  function degager(v) { for (const u of collegues.values()) if (u !== v && u.zone === v.zone && !enVue(u) && cache(u.bx, u.bz, v)) { [u.bx, u.bz] = placeLibre(u); u.attente = 5 + Math.random() * 10 } }
   /** Un endroit où aller, à distance des autres habitants de la pièce. */
   function placeLibre(u) {
     const autres = [...collegues.values()].filter(v => v !== u && v.zone === u.zone)
-    let mieux = [u.x, u.z], score = -1
-    for (let i = 0; i < 8; i++) {
+    let mieux = [u.x, u.z], score = -9
+    for (let i = 0; i < 14; i++) {
       const p = [-1.7 + Math.random() * 3.4, 0.65 + Math.random() * 0.95]
-      const s = Math.min(3, ...autres.map(v => Math.abs(v.bx - p[0]) + Math.abs(v.bz - p[1]) * 0.4))
+      const s = Math.min(3, ...autres.map(v => Math.abs(v.bx - p[0]) + Math.abs(v.bz - p[1]) * 0.4)) - (autres.some(v => enVue(v) && cache(p[0], p[1], v)) ? 4 : 0)
       if (s > score) { score = s; mieux = p }
     }
     return mieux
@@ -428,6 +451,8 @@
   }
   function tourner(g, vers, k) { let d = vers - g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); g.rotation.y += d * Math.min(1, k) }
 
+  /** Clawd réfléchit à une idée : les trois carrés, au-dessus de lui. */
+  function reflechir(oui) { if (guide) guide.l.travailler(oui) }
   function accueillirGuide() {
     if (guide) return
     guide = { id: 'clawd', l: window.Collegues.creer({}, { guide: true }), x: -0.35, z: 0.45, bx: -0.35, bz: 0.45, mode: 'repos', attente: 1e9, face: 0.25, zone: 'foyer' }
@@ -450,6 +475,7 @@
     if (cam.type === 'cafe') return { x: -1.55, y: 1.12, z: -1.1, d: cadrer(2.7, 3), yaw: -0.02, pitch: 0.05 }
     if (cam.type === 'guide' && guide) return { x: guide.x + 0.1, y: 0.78, z: guide.z, d: cadrer(3.4, 2.2), yaw: 0.2, pitch: 0.06 }
     if (cam.type === 'collegue' && collegues.get(cam.cle)) { const u = collegues.get(cam.cle), q = pieces.get(u.zone); return { x: q.x * PAS_X + u.x, y: q.y * PAS_Y + 0.76, z: u.z, d: cadrer(3.5, 2.25), yaw: 0.2, pitch: 0.07 } }
+    if (cam.type === 'tableau' && p) return { x: p.x * PAS_X + 1.32, y: p.y * PAS_Y + 1.5, z: -0.8, d: cadrer(3.7, 2.8), yaw: 0.1, pitch: 0.05 }
     if (cam.type === 'piece' && p) return { x: p.x * PAS_X, y: p.y * PAS_Y + H * 0.47, z: 0, d: cadrer(L * 1.12, H * 1.16) + P / 2, yaw: 0.2, pitch: 0.075 }
     if (cam.type === 'creation' && p) return { x: p.x * PAS_X + (essai ? xEssai : 0), y: p.y * PAS_Y + 0.72, z: 1.15, d: cadrer(3.2, 2.3), yaw: 0.12, pitch: 0.06 }
     const e = etendue()
@@ -467,17 +493,18 @@
     cam.bas = melange(cam.bas, cam.basBut, k)
     camera.setViewOffset(l, h, cam.decal * l, cam.bas * h, l, h)
   }
-  /** type : maison (tout l'immeuble) | piece | collegue | guide | cafe | etagere | creation | intro */
+  /** type : maison (tout l'immeuble) | piece | tableau | collegue | guide | cafe | etagere | creation | intro */
   function vue(type, cle = '', { decal = 0, bas = 0 } = {}) {
     if (type !== cam.type || cle !== cam.cle) { cam.libreYaw = cam.librePitch = 0; cam.zoom = 1 }
     cam.type = type; cam.cle = cle; cam.decalBut = decal; cam.basBut = bas
+    if (type === 'collegue' && collegues.has(cle)) degager(collegues.get(cle))
   }
 
   // ---------------------------------------------------------------------------
   //  Toucher
   // ---------------------------------------------------------------------------
   const rayon = new T.Raycaster(), souris = new T.Vector2()
-  const PRIORITE = ['collegue', 'guide', 'radio', 'cafe', 'etagere', 'boite', 'piece']
+  const PRIORITE = ['collegue', 'guide', 'radio', 'cafe', 'etagere', 'boite', 'tableau', 'piece']
   function sous(e) {
     const r = conteneur.getBoundingClientRect()
     souris.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1)
@@ -511,6 +538,7 @@
   function ou(type, id) {
     if (type === 'collegue' || type === 'guide') { const u = type === 'guide' ? guide : collegues.get(id); if (!u) return null; u.l.g.getWorldPosition(v3); v3.y += u.l.haut + (u.l.enveloppe.visible ? 0.75 : u.l.etat.travaille ? 0.53 : 0.25) }
     else if (type === 'piece') { const p = pieces.get(id); if (!p) return null; v3.set(p.x * PAS_X - L / 2 + 0.55, p.y * PAS_Y + H + 0.1, P / 2) }
+    else if (type === 'tableau') { const p = pieces.get(id); if (!p || !p.tableau) return null; v3.set(0, p.tableau.t.haut + 0.05, 0); p.tableau.t.g.localToWorld(v3) }
     else return null
     v3.project(camera)
     if (v3.z > 1) return null
@@ -535,6 +563,7 @@
       const k = p.ne > 0 ? (t - p.ne) / 1.25 : 1
       const e = k < 1 ? Math.max(0.001, rebond(k)) : 1
       if (p.g.scale.y !== e) p.g.scale.set(0.6 + 0.4 * Math.min(1, e), e, 0.6 + 0.4 * Math.min(1, e))
+      if (p.tableau) { const q = p.tableau.ne > 0 ? (t - p.tableau.ne) / 1.1 : 1, f = q < 1 ? Math.max(0.001, rebond(q)) : 1; if (p.tableau.t.g.scale.y !== f) p.tableau.t.g.scale.setScalar(f) }
     }
     lumieres.lampe.intensity = (0.5 + (refs.nuit || 0) * 0.75) * (refs.allume === undefined ? 1 : refs.allume) * (1 + Math.sin(t * 1.7) * 0.015)
     if (toits) { const n = Math.max(...[...pieces.values()].map(p => p.ne)); const k = n > 0 ? (t - n) / 1.3 : 1; toits.position.y = k < 1 ? (1 - rebond(k)) * 0.7 : 0 }
@@ -651,7 +680,7 @@
 
   window.Monde = {
     portrait, photoSouvenir,
-    demarrer, definir, peupler, vue, ou, travailler, courrier, eteindre, imaginer, accueillirGuide,
+    demarrer, definir, peupler, tableaux, reflechir, vue, ou, travailler, courrier, eteindre, imaginer, accueillirGuide,
     surClic: f => { suites.clic = f }, surSurvol: f => { suites.survol = f }, surImage: f => { suites.image = f },
     sauter: id => { const u = id === 'clawd' ? guide : collegues.get(id); if (u) { u.reveil = temps + 25; u.l.sauter() } },
     lettres: n => { etat.courrier = n; if (refs.drapeau) refs.drapeau.userData.but = n ? 0 : 1.35 },

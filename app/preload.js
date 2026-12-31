@@ -18,7 +18,9 @@ const ACTIONS = [
   'lettre', 'choisirDocument', 'ouvrirFichier', 'poster', 'arreter', 'comparer',
   'avis', 'depenses', 'diagnostic', 'ouvrirChantier', 'ficheCollegue', 'corrigerFiche',
   'modifierFiche', 'annulerFiche', 'renvoyer', 'reembaucher', 'apercuAgent', 'embaucher',
-  'ia', 'activerIA', 'ouvrirDoc', 'ouvrirLien',
+  'ia', 'activerIA', 'ouvrirDoc', 'ouvrirLien', 'ouvrirLienDe', 'lireFichier',
+  'chefQuestions', 'chefPlan', 'chefSecours', 'chefArreter',
+  'demarrerProjet', 'validerEtape', 'rouvrirEtape', 'modifierProjet', 'rangerProjet',
 ]
 const api = {}
 for (const nom of ACTIONS) api[nom] = (...args) => ipcRenderer.invoke('openspace:' + nom, ...args)

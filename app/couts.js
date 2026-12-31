@@ -13,7 +13,7 @@ const HEURE = 60 * MINUTE
 const JOUR = 24 * HEURE
 
 const date = t => new Date(t.date).getTime() || 0
-const vraies = carnet => (carnet && Array.isArray(carnet.taches) ? carnet.taches : []).filter(t => !t.labo)
+const vraies = carnet => (carnet && Array.isArray(carnet.taches) ? carnet.taches : []).filter(t => !t.labo && !t.chef)
 const somme = (liste, cle) => liste.reduce((s, t) => s + (Number(t[cle]) || 0), 0)
 
 /** Le compteur du jour (heure locale), labo compris : c'est de la vraie dépense. */

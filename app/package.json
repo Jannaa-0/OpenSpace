@@ -1,6 +1,6 @@
 {
   "name": "openspace",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "private": true,
   "description": "OpenSpace : un open space où des agents Claude Code travaillent pour toi.",
   "license": "GPL-3.0-or-later",
@@ -40,6 +40,8 @@
       "diagnostic.js",
       "jeu-donnees.js",
       "maison.js",
+      "chef.js",
+      "projets.js",
       "monde-outils.js",
       "collegues.js",
       "meubles.js",
@@ -48,6 +50,7 @@
       "sons.js",
       "papier.js",
       "interface.js",
+      "projet.js",
       "emmenagement.js",
       "vendor/three.min.js"
     ],

@@ -50,6 +50,13 @@ test('les options : agent, plafond, sans MCP ; écrire seulement si sa fiche le 
   const redacteur = T.argsDe({ fichier: 'redac', plafond: 0.5, ecrit: true })
   assert.equal(redacteur[redacteur.indexOf('--permission-mode') + 1], 'acceptEdits')
   assert.ok(!redacteur.includes('--model'))
+  // internet : permis d'avance si sa fiche le dit, et rien de plus
+  const chercheur = T.argsDe({ fichier: 'piste', plafond: 0.1, ecrit: false, web: true })
+  assert.deepEqual(chercheur.slice(chercheur.indexOf('--allowedTools')), ['--allowedTools', 'WebSearch', '--disallowedTools', 'WebFetch'], 'il cherche, mais n\'ouvre rien tout seul')
+  const lecteurDePage = T.argsDe({ fichier: 'piste', plafond: 0.2, ecrit: false, web: true, sites: ['www.exemple.fr'] })
+  assert.deepEqual(lecteurDePage.slice(lecteurDePage.indexOf('--allowedTools')), ['--allowedTools', 'WebSearch', 'WebFetch(domain:www.exemple.fr)'])
+  assert.ok(!T.argsDe({ fichier: 'x', plafond: 0.1, sites: ['www.exemple.fr'] }).join(' ').includes('exemple'), 'sans le droit d\'aller sur internet, une adresse ne donne rien')
+  assert.ok(!redacteur.includes('--allowedTools') && !lecteur.includes('--allowedTools'))
   const labo = T.argsDe({ fichier: 'redac', plafond: 0.5, ecrit: false, modeleForce: 'sonnet' })
   assert.equal(labo[labo.indexOf('--model') + 1], 'sonnet')
 })
@@ -96,6 +103,23 @@ test('les fichiers créés ou modifiés pendant la tâche (les coulisses .claude
   assert.deepEqual(T.changements(avant, T.photo(d)), ['resume.md', path.join('schemas', 'osi.md')])
 })
 
+test('le fichier demandé est-il là ? Son nom est lu dans la note, sans tenir compte des accents ni de la casse', () => {
+  assert.deepEqual(T.fichiersNommes('Crée un fichier budget.html, puis relis « Catégories du mois.csv » et budget.html.'), ['budget.html', 'mois.csv'])
+  assert.deepEqual(T.fichiersNommes('Écris guide-démarrage.md. Va voir openspace.htmlx, ou la version 2.5 du site.'), ['guide-démarrage.md'])
+  assert.deepEqual(T.fichiersNommes('Résume-moi ça en 10 lignes.'), [])
+  const d = dossierTemp()
+  assert.deepEqual(T.manquants('Crée budget.html', T.photo(d)), ['budget.html'])
+  fs.mkdirSync(path.join(d, 'pages')); fs.writeFileSync(path.join(d, 'pages', 'Budget.HTML'), 'x')
+  assert.deepEqual(T.manquants('Crée budget.html', T.photo(d)), [])
+})
+
+test('le collègue travaille dans le vrai nom du dossier, jamais dans sa forme abrégée', () => {
+  const d = dossierTemp()
+  assert.equal(T.vraiChemin(d), fs.realpathSync.native(d))
+  assert.ok(!/~\d/.test(T.vraiChemin(d)))
+  assert.equal(T.vraiChemin('/nulle/part'), '/nulle/part')
+})
+
 test('le carnet : chaque tâche notée, l\'avis 👍/👎, le cumul par collègue', () => {
   const racine = dossierTemp()
   const plan = { zone: 'etudes', fichier: 'fichou', modele: 'haiku' }
@@ -116,6 +140,11 @@ test('passerelle : seulement si son IA est activée ; elle ne lance QUE sa comma
   const r = T.preparer(racine, ETAT, EQUIPE, { zone: 'etudes', fichier: 'schemix', demande: DEMANDE }, info)
   assert.equal(r.ok, true)
   assert.deepEqual([r.plan.ia, r.plan.modele, r.plan.ecrit], ['antigravity', 'haiku', false])
+  // même si sa fiche parlait d'internet : c'est l'autre IA qui y va, pas Claude
+  assert.equal(T.preparer(racine, ETAT, EQUIPE.map(c => ({ ...c, web: true })), { zone: 'etudes', fichier: 'schemix', demande: DEMANDE }, info).plan.web, false)
+  assert.equal(T.preparer(racine, ETAT, EQUIPE.map(c => ({ ...c, web: true })), { zone: 'etudes', fichier: 'fichou', demande: DEMANDE }, info).plan.web, true)
+  // une recherche sur internet se compte en plus : la limite suit, et c'est celle que la page annonce
+  assert.deepEqual([{}, { web: true }, { modele: 'sonnet' }, { modele: 'sonnet', web: true }, { ia: 'codex', modele: 'sonnet', web: true }].map(T.plafondDuCollegue), [0.1, 0.2, 0.5, 0.5, 0.1])
   const a = T.argsDe(r.plan)
   assert.equal(a[a.indexOf('--output-format') + 1], 'stream-json')
   assert.ok(a.includes('--verbose'))
@@ -157,4 +186,14 @@ test('le flux d\'une passerelle : le bilan de Claude ET ce qu\'a consommé l\'au
   assert.deepEqual(T.usageAutreIA([{ type: 'user', message: { content: [{ type: 'tool_result', content: codex }] } }]), { jetons: 24885, appels: 1 })
   assert.equal(T.usageAutreIA([{ type: 'user', message: { content: [{ type: 'tool_result', content: '{"type":"turn.started"}' }] } }]), null)
   assert.equal(T.lireResultat({ sortie: JSON.stringify({ result: 'x', usage: {} }) }).autre, null)
+})
+
+test('les adresses écrites par la personne : de vrais sites, jamais une machine de la maison', () => {
+  assert.deepEqual(T.sitesCites('Lis https://www.Exemple.fr/a?b=1, puis http://club.exemple.org. Et encore https://www.exemple.fr/c'), ['www.exemple.fr', 'club.exemple.org'])
+  assert.deepEqual(T.sitesCites('Va voir http://192.168.1.1/ ou http://localhost:3000 ou https://box.home ou ftp://x.fr ou exemple.fr'), [])
+  assert.deepEqual(T.sitesCites('https://a.fr) https://[::1]/ https://é.fr'), ['a.fr', 'xn--9ca.fr'])
+  assert.deepEqual(T.sitesCites(null), [])
+  const racine = path.join(os.tmpdir(), 'openspace-nulle-part'), lis = { zone: 'etudes', fichier: 'fichou', demande: 'Lis https://www.exemple.fr/cours et résume cette page en cinq lignes.' }
+  assert.deepEqual(T.preparer(racine, ETAT, EQUIPE.map(c => ({ ...c, web: true })), lis).plan.sites, ['www.exemple.fr'])
+  assert.deepEqual(T.preparer(racine, ETAT, EQUIPE, lis).plan.sites, [], 'sa fiche ne parle pas d\'internet : rien ne s\'ouvre')
 })

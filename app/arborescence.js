@@ -264,6 +264,25 @@ function ecrireBloc(racine, chemin, bloc, reperes) {
   fs.writeFileSync(cible, fusionner(avant, bloc, reperes), 'utf8')
 }
 
+/** Retire un bloc à nous, et lui seul : le reste du fichier ne bouge pas. */
+function retirerBloc(racine, chemin, [debut, fin]) {
+  const cible = dansRacine(racine, chemin)
+  const t = fs.existsSync(cible) ? fs.readFileSync(cible, 'utf8') : '', i = t.indexOf(debut), j = t.indexOf(fin)
+  if (i < 0 || j < i) return false
+  const avant = t.slice(0, i).replace(/\s*$/, ''), apres = t.slice(j + fin.length).replace(/^\s*/, '')
+  fs.writeFileSync(cible, [avant, apres].filter(Boolean).join('\n\n') + (apres ? '' : '\n'), 'utf8')
+  return true
+}
+
+/** La clé et le nom qu'aurait un bureau, s'il était installé maintenant. Rien n'est écrit. */
+function futur(racine, nom) {
+  const etat = lireEtat(racine), dossier = dossierDe(nom), la = etat ? etat.pieces : []
+  if (!dossier) return { ok: false, raison: 'nom' }
+  if (la.some(p => memeDossier(p.dossier, dossier))) return { ok: false, raison: 'existe' }
+  if (la.length >= MAX_PIECES) return { ok: false, raison: 'plein' }
+  return { ok: true, cle: cleDe(dossier, la.map(p => p.cle)), nom: ligne(nom, MAX_AUTRE), dossier }
+}
+
 /** Installe un bureau : un dossier, son CLAUDE.md, et une ligne dans le profil. */
 function ajouterPiece(racine, nom, description) {
   const etat = lireEtat(racine)
@@ -341,7 +360,7 @@ function modifierProfil(racine, brut) {
 }
 
 module.exports = {
-  ajouterPiece, modifierPiece, phraseDe, fermerPiece, modifierProfil, MAX_PIECES,
+  ajouterPiece, modifierPiece, phraseDe, fermerPiece, modifierProfil, futur, ecrireBloc, retirerBloc, MAX_PIECES,
   normaliser, pieces, planifier, creer, lireEtat, fusionner, nomDossierSur,
   dansRacine, PROFIL, CHANTIER, FICHIER_ETAT,
 }

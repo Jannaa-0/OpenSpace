@@ -15,6 +15,8 @@ const fiches = require('./fiches')
 const couts = require('./couts')
 const diagnostic = require('./diagnostic')
 const maison = require('./maison')
+const chef = require('./chef')
+const projets = require('./projets')
 const J = require('./jeu-donnees')
 
 // Sur Mac, une appli ouverte depuis le Finder ne reçoit pas le PATH du
@@ -140,7 +142,7 @@ async function toutLire() {
   const r = racine(), etat = arbo.lireEtat(r)
   const t = await trouves(), choix = ia.lireChoix(r)
   const m = maison.lire(r)
-  const equipe = etat ? agents.lireEquipe(r, etat) : [], carnet = taches.lireCarnet(r)
+  const equipe = etat ? agents.lireEquipe(r, etat).map(c => ({ ...c, plafond: taches.plafondDuCollegue(c) })) : [], carnet = taches.lireCarnet(r), lettres = etat ? maison.lireCourrier(r) : []
   return {
     version: app.getVersion(), racine: r, etat, equipe: equipe.map(c => ({
       ...c, id: idDe(c.zone, c.fichier),
@@ -149,8 +151,9 @@ async function toutLire() {
       notes: carnet.taches.filter(x => x.ok && x.zone === c.zone && x.fichier === c.fichier).length,
     })),
     phrases: Object.fromEntries((etat ? etat.pieces : []).map(p => [p.cle, arbo.phraseDe(r, p)])),
-    maison: m, jour: couts.duJour(carnet), notes: carnet.taches.filter(x => x.ok).length,
-    nonLues: etat ? maison.lireCourrier(r).filter(l => !l.lue).map(l => ({ id: l.id, qui: idDe(l.zone, l.fichier) })) : [],
+    projets: projets.pourLaPage(r, etat, lettres),
+    maison: m, jour: couts.duJour(carnet), notes: carnet.taches.filter(x => x.ok && !x.chef).length,
+    nonLues: lettres.filter(l => !l.lue).map(l => ({ id: l.id, qui: idDe(l.zone, l.fichier) })),
     passerelles: Object.keys(await passerelles()), // les noms seulement : la page ne voit aucun chemin
     iaNouvelles: Object.keys(t).filter(c => !choix.vues.includes(c)),
   }
@@ -207,7 +210,9 @@ ipcMain.handle('openspace:apercu', (_e, reponses) => {
 
 ipcMain.handle('openspace:creer', (_e, reponses) => {
   try {
-    return { ok: true, ...arbo.creer(racine(), reponses, aujourdhui()) }
+    const fait = arbo.creer(racine(), reponses, aujourdhui())
+    for (const [r, quoi] of aCompter.splice(0)) compterClawd(r, quoi) // ce que Clawd a consommé pendant l'arrivée
+    return { ok: true, ...fait }
   } catch (erreur) {
     return { ok: false, erreur: String(erreur && erreur.message || erreur) }
   }
@@ -260,22 +265,38 @@ sur('openspace:ouvrirFichier', async (zone, relatif) => {
   if (!fs.existsSync(cible)) return { ok: false, raison: 'absent' }
   // rien d'exécutable ne s'ouvre d'un clic : on montre seulement où il est
   if (maison.peutSouvrir(cible)) await shell.openPath(cible)
-  else shell.showItemInFolder(cible)
+  else if (maison.estPage(cible)) { // une page web faite par un collègue : on demande avant
+    const r = await dialog.showMessageBox(fenetre, {
+      type: 'question', buttons: ['Ouvrir', 'Annuler'], defaultId: 0, cancelId: 1, title: 'OpenSpace',
+      message: `Ouvrir « ${path.basename(cible)} » dans ton navigateur ?`, detail: 'Cette page a été fabriquée ici, par un collègue. Elle s\'ouvre comme n\'importe quelle page web : n\'y tape pas de mot de passe.',
+    })
+    if (r.response !== 0) return { ok: false, raison: 'annule' }
+    await shell.openPath(cible)
+  } else shell.showItemInFolder(cible)
   return { ok: true }
 })
 
-// Un lien cité dans une réponse : seulement s'il est VRAIMENT dans la note, et
-// après avoir montré le site. (La page ne peut pas ouvrir une adresse de son choix.)
-sur('openspace:ouvrirLien', async (id, url) => {
-  const l = maison.lireLettre(racine(), textes(id))
-  if (!l || !/^https:\/\/[^\s]+$/.test(textes(url)) || !String(l.reponse).includes(url)) return { ok: false }
+// Un texte écrit par un collègue se lit dans l'appli : inutile d'avoir un
+// programme pour les .md. Seulement dans le dossier de ce bureau.
+const texteDuBureau = (zone, relatif) => {
+  const piece = pieceDe(textes(zone))
+  return piece ? maison.lireTexte(arbo.dansRacine(arbo.dansRacine(racine(), piece.dossier), textes(relatif))) : { ok: false, raison: 'absent' }
+}
+sur('openspace:lireFichier', texteDuBureau)
+
+// Un lien cité dans une réponse, ou dans un texte du bureau : seulement s'il y est
+// VRAIMENT, et après avoir montré le site. (La page n'ouvre pas une adresse de son choix.)
+sur('openspace:ouvrirLien', (id, url) => proposerLien((maison.lireLettre(racine(), textes(id)) || {}).reponse, url))
+sur('openspace:ouvrirLienDe', (zone, relatif, url) => proposerLien(texteDuBureau(zone, relatif).texte, url))
+async function proposerLien(source, url) {
+  if (!/^https:\/\/[^\s]+$/.test(textes(url)) || !textes(source).includes(url)) return { ok: false }
   const r = await dialog.showMessageBox(fenetre, {
     type: 'question', buttons: ['Ouvrir', 'Annuler'], defaultId: 0, cancelId: 1, title: 'OpenSpace',
     message: `Ouvrir ${new URL(url).hostname} dans ton navigateur ?`, detail: 'Cette adresse a été citée par une IA : vérifie qu\'elle te paraît sérieuse.',
   })
   if (r.response === 0) await shell.openExternal(url)
   return { ok: r.response === 0 }
-})
+}
 
 // ---------------------------------------------------------------------------
 //  Confier une tâche à un collègue (voir taches.js). Tout est relu sur le
@@ -339,6 +360,14 @@ sur('openspace:poster', async brut => {
   if (refus) return { ok: false, raison: refus }
   if (reserveVide() && d.quandMeme !== true) return { ok: false, raison: 'reserve' }
 
+  // une étape du plan de ce bureau : relue dans le projet, jamais crue sur parole
+  const projet = projets.ouvert(projets.lire(racine()), pieceDe(zone))
+  const voulue = precedente ? (projet && precedente.projet === projet.id ? precedente.etape : '') : textes(d.etape)
+  const etape = projet && voulue ? projet.etapes.find(e => e.id === voulue && !e.faite && e.qui === fichier) : null
+
+  // sur internet, il n'ouvre que les adresses écrites par la personne : dans cette note, celle d'avant, ou ses réponses
+  if (prep.plan.web) prep.plan.sites = taches.sitesCites([prep.demande, precedente ? precedente.demande : '', etape ? projets.paroles(projet, etape) : ''].join('\n'))
+
   // le document joint : un nom rendu par « choisirDocument », revérifié ici
   let document = ''
   if (typeof d.document === 'string' && d.document) {
@@ -357,16 +386,20 @@ sur('openspace:poster', async brut => {
       const nouveau = t.ok && fiches.migrerPasserelle(t.texte)
       if (nouveau) fiches.remplacer(racine(), t, nouveau)
     }
-    const demande = taches.avecSuite(precedente, prep.demande) + (document ? `\n\nDocument à lire pour cette demande : « ${document} »` : '')
+    const note = etape && !precedente ? projets.noteComplete(racine(), etat, zone, etape.id, prep.demande) : prep.demande
+    const demande = taches.avecSuite(precedente, note) + (document ? `\n\nDocument à lire pour cette demande : « ${document} »` : '')
     const avant = taches.photo(prep.plan.dossier)
     const r = await executer(prep.plan, demande)
-    const fichiers = taches.changements(avant, taches.photo(prep.plan.dossier)).slice(0, 30)
+    const apres = taches.photo(prep.plan.dossier), fichiers = taches.changements(avant, apres).slice(0, 30)
+    // une étape demande un fichier précis : est-il vraiment là ? Sinon, la page le dit avant de passer à la suite.
+    const manque = etape && r.ok ? taches.manquants(prep.demande, apres) : []
+    const inchange = Boolean(etape && r.ok && prep.plan.ecrit && !fichiers.length && taches.fichiersNommes(prep.demande).length)
     const idTache = taches.noterDansCarnet(racine(), prep.plan, prep.demande, r)
     const lettre = {
       id: idTache, date: new Date().toISOString(), zone, fichier, nom: prep.plan.nom, modele: prep.plan.modele, ia: prep.plan.ia,
       demande: prep.demande, document, suiteDe: precedente ? precedente.id : '', reponse: r.texte, ok: r.ok, raison: r.raison,
       fichiers, jetons: r.jetons, lu: r.lu, ecrit: r.ecrit, coutUSD: r.coutUSD, duree: r.duree, plafond: prep.plan.plafond,
-      refus: r.refus, autre: r.autre, avis: '', lue: false,
+      refus: r.refus, autre: r.autre, avis: '', lue: false, ...(etape ? { projet: projet.id, etape: etape.id, manque, inchange } : {}),
     }
     maison.garderLettre(racine(), lettre)
     if (r.raison !== 'arret') prevenir(r.ok ? `${prep.plan.nom} t'a répondu` : `${prep.plan.nom} n'a pas pu finir`, prep.demande.slice(0, 90))
@@ -388,6 +421,106 @@ sur('openspace:arreter', (zone, fichier) => {
   return { ok: true }
 })
 
+// ---------------------------------------------------------------------------
+//  Clawd, chef de projet (voir chef.js et projets.js). Il réfléchit sur un clic,
+//  jamais tout seul ; ce qu'il propose n'est écrit qu'une fois accepté.
+// ---------------------------------------------------------------------------
+
+let reflexion = null // une seule idée à la fois
+const aCompter = []  // à l'arrivée, rien n'est encore écrit sur l'ordinateur : on notera après
+
+/** Ce que Clawd consomme entre dans le carnet, comme le reste. */
+function compterClawd(r, quoi) {
+  if (!r.jetons) return
+  if (!arbo.lireEtat(racine())) return void aCompter.push([r, quoi])
+  taches.noterDansCarnet(racine(), { zone: '', fichier: 'clawd', modele: chef.MODELE, chef: true }, quoi, r)
+}
+
+async function reflechir(consigne, quoi, quandMeme, comprendre) {
+  if (reflexion) return { ok: false, raison: 'occupe' }
+  if (arbo.lireEtat(racine()) && reserveVide() && quandMeme !== true) return { ok: false, raison: 'reserve' }
+  const moi = reflexion = { arreter: null, annule: false }
+  try {
+    await etatClaude()
+    if (!cheminClaude) return { ok: false, raison: 'absent' }
+    let texte = '', vu = '', quota = null
+    const brut = await taches.lancer(cheminClaude, { args: chef.argsDe(), dossier: app.getPath('temp') }, consigne, {
+      delai: chef.DELAI,
+      surDepart: arreter => { moi.arreter = arreter; if (moi.annule) arreter() },
+      surEvenement: e => { // on montre le plan qui s'écrit : une équipe, puis des étapes
+        quota = taches.quota(e) || quota
+        const d = taches.direct(e)
+        if (!d || d.type !== 'texte') return
+        texte += d.texte
+        const la = chef.enRoute(texte), signe = JSON.stringify(la)
+        if (signe !== vu) { vu = signe; versPage('openspace:direct', { id: 'clawd', type: 'plan', ...la }) }
+      },
+    })
+    const r = taches.lireResultat(brut, { passerelle: false })
+    compterClawd(r, quoi)
+    if (quota && arbo.lireEtat(racine())) maison.changer(racine(), m => { m.quota = { ...quota, vu: new Date().toISOString() } })
+    return r.ok ? { ...comprendre(r.texte), jetons: r.jetons } : { ok: false, raison: r.raison }
+  } finally {
+    reflexion = null
+  }
+}
+
+/** Ce que Clawd sait en plus de l'idée : le bureau, son équipe, les réponses. Le bureau est relu ici. */
+function contexteChef(d) {
+  const etat = arbo.lireEtat(racine()), piece = etat && pieceDe(d.cle), equipe = piece ? projets.equipeDe(racine(), etat, piece.cle) : []
+  return {
+    idee: agents.ligne(textes(d.idee), chef.MAX_IDEE), guidage: chef.GUIDAGES.includes(d.guidage) ? d.guidage : 'ensemble',
+    cle: piece ? piece.cle : '', bureau: piece ? piece.nom : '', phrase: piece ? arbo.phraseDe(racine(), piece) : '', equipe, places: 5 - equipe.length,
+    teintes: equipe.map(c => (maison.lire(racine()).allures[idDe(c.zone, c.fichier)] || {}).teinte).filter(Boolean),
+    reponses: (Array.isArray(d.reponses) ? d.reponses : []).slice(0, 5).map(r => ({ question: agents.ligne(textes(r && r.question), 140), reponse: agents.ligne(textes(r && r.reponse), 200) })).filter(r => r.question && r.reponse),
+  }
+}
+/** Un plan, avec le bureau et les fiches qu'il aurait : la page peut déjà les montrer dans la scène. */
+function presenter(r, c) {
+  if (!r.ok) return r
+  for (const x of r.plan.equipe) x.fichier = agents.slug(x.nom)
+  if (!c.cle) {
+    const base = r.plan.bureau || chef.nomDepuis(c.idee)
+    let f = arbo.futur(racine(), base)
+    for (let k = 2; !f.ok && f.raison === 'existe' && k < 10; k++) f = arbo.futur(racine(), `${base.slice(0, 36)} ${k}`)
+    r.plan.bureau = f.ok ? f.nom : base
+    r.plan.cle = f.ok ? f.cle : ''
+  } else Object.assign(r.plan, { bureau: c.bureau, cle: c.cle })
+  return r
+}
+
+sur('openspace:chefQuestions', brut => {
+  const d = brut && typeof brut === 'object' ? brut : {}, c = contexteChef(d)
+  if (c.idee.length < 3) return { ok: false, raison: 'vide' }
+  return reflechir(chef.consigneQuestions(c), `Clawd prépare ses questions : ${c.idee}`, d.quandMeme, chef.lireQuestions)
+})
+sur('openspace:chefPlan', brut => {
+  const d = brut && typeof brut === 'object' ? brut : {}, c = contexteChef(d), changement = agents.ligne(textes(d.changement), 400)
+  // refaire la suite d'un projet commencé : c'est le projet du disque qui compte, pas celui de la page
+  const projet = c.cle && changement && !d.plan ? projets.ouvert(projets.lire(racine()), pieceDe(c.cle)) : null
+  if (projet) Object.assign(c, { idee: projet.idee || c.bureau, reponses: projet.reponses })
+  if (c.idee.length < 3) return { ok: false, raison: 'vide' }
+  const nom = f => (c.equipe.find(x => x.fichier === f) || {}).nom || f, faites = projet ? projet.etapes.filter(e => e.faite) : []
+  let consigne = chef.consignePlan(c)
+  if (projet) consigne = chef.consigneReprise(c, { but: projet.but, etapes: [...faites, ...projet.etapes.filter(e => !e.faite)].map(e => ({ titre: e.titre, qui: nom(e.qui), faite: Boolean(e.faite), resultat: agents.ligne(e.qui === 'toi' ? e.texte : e.fichiers.length ? 'fichiers créés : ' + e.fichiers.join(', ') : '', 300) })) }, changement)
+  else if (changement) { const p = chef.lirePlan(d.plan, c); if (!p.ok) return p; consigne = chef.consigneReprise(c, p.plan, changement) }
+  return reflechir(consigne, `Clawd prépare un plan : ${c.idee}`, d.quandMeme, t => presenter(chef.lirePlan(t, { ...c, faites: faites.length }), c))
+})
+// sans Claude (absent, ou en panne) : un plan passe-partout, qui ne coûte rien
+sur('openspace:chefSecours', brut => { const c = contexteChef(brut && typeof brut === 'object' ? brut : {}); return presenter(chef.secours(c.idee, c), c) })
+sur('openspace:chefArreter', () => {
+  if (!reflexion) return { ok: false }
+  reflexion.annule = true
+  if (reflexion.arreter) reflexion.arreter()
+  return { ok: true }
+})
+
+sur('openspace:demarrerProjet', (cle, brut) => projets.demarrer(racine(), arbo.lireEtat(racine()), textes(cle), brut))
+sur('openspace:validerEtape', (cle, id, brut) => projets.valider(racine(), arbo.lireEtat(racine()), textes(cle), textes(id), brut))
+sur('openspace:rouvrirEtape', (cle, id) => projets.rouvrir(racine(), arbo.lireEtat(racine()), textes(cle), textes(id)))
+sur('openspace:modifierProjet', (cle, brut) => projets.modifier(racine(), arbo.lireEtat(racine()), textes(cle), brut))
+sur('openspace:rangerProjet', cle => projets.ranger(racine(), arbo.lireEtat(racine()), textes(cle)))
+
 // La balance : la même demande à Haiku puis à Sonnet
 // (Sonnet), sans rien écrire, pour comparer.
 sur('openspace:comparer', async brut => {
@@ -406,7 +539,7 @@ sur('openspace:comparer', async brut => {
     const res = {}
     for (const modele of ['haiku', 'sonnet']) {
       if (enCours.get(id).annule) return { ok: false, raison: 'arret' }
-      const plan = { ...prep.plan, modele, modeleForce: modele, plafond: taches.PLAFOND[modele], ecrit: false, labo: true }
+      const plan = { ...prep.plan, modele, modeleForce: modele, plafond: taches.plafondDe(modele, prep.plan.web), ecrit: false, labo: true }
       const r = await executer(plan, prep.demande)
       taches.noterDansCarnet(racine(), plan, prep.demande, r)
       res[modele] = r
@@ -424,7 +557,7 @@ ipcMain.handle('openspace:depenses', () => {
   return {
     jour: couts.duJour(carnet), quota: maison.lire(racine()).quota,
     equipe: equipe.map(c => ({ zone: c.zone, fichier: c.fichier, nom: c.nom, modele: c.modele === 'sonnet' ? 'sonnet' : 'haiku', ia: c.ia, cumul: taches.cumul(carnet, c.zone, c.fichier) })),
-    conseils: couts.conseils(carnet, equipe),
+    conseils: couts.conseils(carnet, equipe), clawd: taches.cumul(carnet, '', 'clawd'),
   }
 })
 
@@ -516,5 +649,5 @@ else {
   app.whenReady().then(ouvrirFenetre)
   app.on('window-all-closed', () => app.quit())
   // rien ne continue à consommer des tokens après la fermeture
-  app.on('will-quit', () => { for (const t of enCours.values()) if (t.arreter) t.arreter() })
+  app.on('will-quit', () => { for (const t of [...enCours.values(), reflexion]) if (t && t.arreter) t.arreter() })
 }

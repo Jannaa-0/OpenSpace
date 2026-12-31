@@ -330,6 +330,42 @@
     suspension(g, 0.2, 0.1, 2.9)
   }
 
+  /**
+   * Le tableau du projet, sur roulettes : une carte par étape.
+   * etapes : 2 = faite (cochée), 1 = celle d'aujourd'hui (miel), 0 = à venir.
+   */
+  function tableau(parent, etapes) {
+    const g = groupe(1.68, 0, -1.34, parent), l = 1.7, h = 1.16, bas = 1.4, GRIS = '#d8d1c8'
+    g.rotation.y = -0.05; ombrePied(2.4, 0.95, 0, 0, g, 0.42)
+    for (const s of [-1, 1]) {
+      boite(0.05, bas + h - 0.02, 0.05, ACIER, s * (l / 2 + 0.03), 0.07, -0.01, g, 0.014); boite(0.06, 0.045, 0.56, ACIER, s * (l / 2 + 0.03), 0.07, 0, g, 0.015)
+      for (const z of [-0.24, 0.24]) boule(0.04, '#2f323c', s * (l / 2 + 0.03), 0.04, z, g)
+    }
+    boite(l, h, 0.06, GRIS, 0, bas, 0, g, 0.025); boite(l * 0.62, 0.03, 0.1, GRIS, 0, bas - 0.03, 0.06, g, 0.012)
+    for (const [x, c] of [[-0.34, '#c9594c'], [-0.17, '#3f6f8a'], [0.24, '#4f7a6b']]) boite(0.13, 0.024, 0.024, c, x, bas, 0.078, g, 0.009)
+    const texture = O.toile(560, 372, (x, L, HH) => {
+      x.fillStyle = '#fdfbf6'; x.fillRect(0, 0, L, HH); x.lineCap = 'round'
+      const trait = (c, e, x0, y, x1) => { x.strokeStyle = c; x.lineWidth = e; x.beginPath(); x.moveTo(x0, y); x.lineTo(x1, y); x.stroke() }
+      trait('#3f6f8a', 11, 36, 42, L * 0.4); trait('#e2b25c', 6, 36, 64, L * 0.27)
+      // les cartes : une rangée, ou deux ; reliées dans l'ordre
+      const n = etapes.length, rang = n <= 3 ? n : Math.ceil(n / 2), rangs = Math.ceil(n / rang), ecart = 26, haut = 92
+      const c = Math.min(150, (L - 60 - (rang - 1) * ecart) / rang), v = Math.min(150, (HH - haut - 24 - (rangs - 1) * 20) / rangs)
+      const place = i => { const j = Math.floor(i / rang), dans = Math.min(rang, n - j * rang); return [(L - rang * c - (rang - 1) * ecart) / 2 + (i % rang) * (c + ecart), haut + (HH - haut - 24 - rangs * v - (rangs - 1) * 20) / 2 + j * (v + 20), dans] }
+      x.setLineDash([2, 13]); for (let i = 0; i < n - 1; i++) { const [a, b] = place(i), [d, e] = place(i + 1); if (b === e) trait('#b9a88c', 6, a + c, b + v / 2, d) } x.setLineDash([])
+      etapes.forEach((e, i) => {
+        const [a, b] = place(i), t = Math.min(c, v)
+        x.save(); x.translate(a + c / 2, b + v / 2); x.rotate(((i * 7) % 5 - 2) * 0.012); if (e === 1) x.scale(1.07, 1.07)
+        x.fillStyle = 'rgba(70,50,60,.16)'; carte(x, -c / 2 + 3, -v / 2 + 6, c, v, 15); x.fillStyle = ['#efe3ce', '#f2b544', '#8fb096'][e]; carte(x, -c / 2, -v / 2, c, v, 15)
+        x.strokeStyle = x.fillStyle = ['#8d8391', '#2e2a45', '#fffdf6'][e]
+        if (e === 2) { x.lineWidth = t * 0.13; x.lineJoin = 'round'; x.beginPath(); x.moveTo(-t * 0.21, t * 0.02); x.lineTo(-t * 0.05, t * 0.18); x.lineTo(t * 0.23, -t * 0.17); x.stroke() } else { x.font = `600 ${Math.round(t * 0.56)}px "Sitka Text", "Palatino Linotype", Georgia, serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(i + 1), 0, t * 0.05) }
+        x.fillStyle = '#c9594c'; x.beginPath(); x.arc(0, -v / 2 + 6, 6.5, 0, 7); x.fill(); x.restore()
+      })
+    })
+    const m = maille(O.garder('plan1', () => new T.PlaneGeometry(1, 1)), O.eclairer(new T.MeshStandardMaterial({ map: texture, roughness: 0.75 })), 0, bas + h / 2, 0.034, g, false); m.scale.set(l - 0.07, h - 0.07, 1)
+    return { g, haut: bas + h, jeter() { texture.dispose(); O.jeter(g) } }
+  }
+  function carte(x, a, b, l, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + l, b, a + l, b + h, r); x.arcTo(a + l, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + l, b, r); x.fill() }
+
   /** Entre deux zones, pas de mur : un bac de plantes, à hauteur de collègue. */
   function bacPlantes(parent, x, y, z, long = 1.5) {
     const g = groupe(x, y, z, parent), r = hasard('bac' + x + y)
@@ -359,5 +395,5 @@
     engrenages(g) { for (const [x, y, t, c, n, a] of [[-0.055, 0.11, 0.075, '#cf925a', 8, 0.1], [0.09, 0.2, 0.055, '#718f88', 6, 0.3]]) { const q = groupe(x, y, 0, g); q.rotation.z = a; maille(geoCyl(t, t, 0.045, 24), matiere(c, { rugueux: 0.5 }), 0, 0, 0, q).rotation.x = Math.PI / 2; for (let i = 0; i < n; i++) { const d = groupe(0, 0, 0, q); d.rotation.z = i * Math.PI * 2 / n; boite(0.034, 0.034, 0.045, c, 0, t - 0.004, 0, d, 0.007, { rugueux: 0.5 }) } const m = maille(geoCyl(t * 0.35, t * 0.35, 0.05, 16), matiere('#fbf3e4'), 0, 0, 0, q); m.rotation.x = Math.PI / 2 } boite(0.26, 0.025, 0.1, '#8a5a3e', 0, 0, 0, g, 0.01) },
   }
 
-  window.Meubles = { L, H, P, FOND, ACIER, CLAIR, foyer, piece, bureau, bacPlantes, OBJETS, tasse, plante }
+  window.Meubles = { tableau, L, H, P, FOND, ACIER, CLAIR, foyer, piece, bureau, bacPlantes, OBJETS, tasse, plante }
 })()

@@ -93,6 +93,15 @@ test('l\'équipe se relit depuis le disque, avec son vrai nom', () => {
   assert.ok(equipe.every(a => a.zone === 'etudes' && a.modele === 'haiku'))
 })
 
+test('l\'équipe relue sait qui peut créer des fichiers, et qui peut aller sur internet', () => {
+  const racine = dossierTemp()
+  agents.embaucher(racine, ETAT, POSTE)
+  agents.embaucher(racine, ETAT, { ...POSTE, nom: 'Piste', acces: ['lire', 'web'] })
+  agents.embaucher(racine, ETAT, { ...POSTE, nom: 'Plume', acces: ['lire', 'ecrire'] })
+  const droits = Object.fromEntries(agents.lireEquipe(racine, ETAT).map(a => [a.nom, [a.ecrit, a.web]]))
+  assert.deepEqual(droits, { Fichou: [false, false], Piste: [false, true], Plume: [true, false] })
+})
+
 // ---- le collègue passerelle (Antigravity) ----
 const PASSERELLES = { antigravity: { mode: 'perso', chemin: 'C:\\Outils\\Antigravity\\agy.ps1', systeme: 'win32' } }
 

@@ -22,6 +22,17 @@ const { ecrirePrudemment, lireJson } = require('./maison')
 
 // Plafond par tâche, en dollars au prix API (≈ ce qu'un utilisateur API paierait)
 const PLAFOND = { haiku: 0.10, sonnet: 0.50 }
+// Chaque recherche sur internet se compte en plus (mesuré : 0,05 $ pour quatre recherches avec Haiku)
+const plafondDe = (modele, web) => web ? Math.max(PLAFOND[modele], 0.20) : PLAFOND[modele]
+const modeleDe = c => (c.ia || 'claude') === 'claude' && c.modele === 'sonnet' ? 'sonnet' : 'haiku' // une passerelle : toujours Haiku
+const webDe = c => (c.ia || 'claude') === 'claude' && Boolean(c.web)
+const plafondDuCollegue = c => plafondDe(modeleDe(c), webDe(c))
+/**
+ * Les sites dont la personne a écrit l'adresse. Un collègue cherche partout, mais
+ * n'ouvre que ceux-là : une page piégée ne peut donc pas lui faire porter ailleurs
+ * ce qu'il a lu dans le dossier. Jamais une machine du réseau de la maison.
+ */
+const sitesCites = t => [...new Set((String(t || '').match(/\bhttps?:\/\/[^\s<>"'«»()]+/gi) || []).map(u => { try { return new URL(u.replace(/[.,;:!?…]+$/, '')).hostname } catch { return '' } }).filter(h => /^([a-z0-9-]+\.)+[a-z][a-z0-9-]+$/.test(h) && !/\.(local|lan|home|internal|localhost)$/.test(h)))].slice(0, 6)
 const MAX_DEMANDE = 2000
 const MAX_REPONSE = 60_000 // la note est gardée en entier
 const DELAI_MAX = 10 * 60 * 1000 // 10 minutes, puis on arrête
@@ -56,12 +67,12 @@ function preparer(racine, etat, equipe, { zone, fichier, demande, suite = false 
   if (!piece) return { ok: false, raison: 'collegue' }
   const d = verifierDemande(demande, suite)
   if (!d.ok) return d
-  const modele = ia === 'claude' && c.modele === 'sonnet' ? 'sonnet' : 'haiku'
+  const modele = modeleDe(c), web = webDe(c)
   return {
     ok: true,
     plan: {
       zone, fichier: c.fichier, nom: c.nom, modele, ia,
-      plafond: PLAFOND[modele], ecrit: ia === 'claude' && Boolean(c.ecrit),
+      plafond: plafondDuCollegue(c), ecrit: ia === 'claude' && Boolean(c.ecrit), web, sites: web ? sitesCites(d.texte) : [],
       dossier: dansRacine(racine, piece.dossier),
       ...(ia !== 'claude' ? { passerelle: A.commandePasserelle(ia, passerelles[ia]) } : {}),
     },
@@ -72,6 +83,10 @@ function preparer(racine, etat, equipe, { zone, fichier, demande, suite = false 
 /** Les options de `claude`. Le collègue n'écrit que dans le dossier de son chantier. */
 function argsDe(plan) {
   const p = plan.passerelle
+  // Ce qui est permis d'avance. Une passerelle n'a le droit de lancer QUE sa commande (« agy -p … »).
+  // Internet : seulement si sa fiche le dit. Sans ça, Claude Code demande, personne ne répond, et c'est non.
+  const sites = (plan.web && plan.sites) || []
+  const permis = [...(p ? p.regles : []), ...(plan.web ? ['WebSearch', ...sites.map(s => `WebFetch(domain:${s})`)] : [])]
   return [
     '-p', '--agent', plan.fichier,
     // le flux complet : on suit le travail en direct (et ce que consomme une autre IA)
@@ -85,8 +100,8 @@ function argsDe(plan) {
     // et comme personne ne peut répondre, toute action risquée est refusée.
     '--permission-mode', plan.ecrit ? 'acceptEdits' : 'default',
     ...(plan.modeleForce ? ['--model', plan.modeleForce] : []), // le labo compare Haiku et Sonnet
-    // une passerelle n'a le droit de lancer QUE sa commande (« agy -p … »), rien d'autre
-    ...(p && p.regles.length ? ['--allowedTools', ...p.regles] : []),
+    ...(permis.length ? ['--allowedTools', ...permis] : []),
+    ...(plan.web && !sites.length ? ['--disallowedTools', 'WebFetch'] : []), // rien à ouvrir : il n'essaie même pas
   ]
 }
 
@@ -102,7 +117,7 @@ function photo(dossier, { lire = fs.readdirSync, stat = fs.statSync } = {}, base
   let noms = []
   try { noms = lire(dossier) } catch { return acc }
   for (const n of noms) {
-    if (IGNORES.has(n) || n.startsWith('.openspace')) continue
+    if (IGNORES.has(n) || n.startsWith('.openspace') || (!profondeur && n.normalize('NFC') === 'Étapes')) continue // « Étapes » : c'est OpenSpace qui y range
     const f = path.join(dossier, n)
     let s
     try { s = stat(f) } catch { continue }
@@ -116,6 +131,18 @@ function photo(dossier, { lire = fs.readdirSync, stat = fs.statSync } = {}, base
 function changements(avant, apres) {
   return [...apres].filter(([f, t]) => !avant.has(f) || avant.get(f) !== t).map(([f]) => f).sort()
 }
+
+/** Les fichiers qu'une note nomme : « Crée budget.html » donne ['budget.html']. */
+const NOMMES = /[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*\.(?:html?|md|csv|txt|json|js|css|py|svg|xml|sql)(?![\p{L}\p{N}])/giu
+const fichiersNommes = t => [...new Set((String(t || '').match(NOMMES) || []))].slice(0, 6)
+/** Parmi ceux-là, ceux qui ne sont nulle part dans le dossier une fois le travail rendu. */
+function manquants(demande, apres) {
+  const la = new Set([...apres.keys()].map(f => path.basename(f).normalize('NFC').toLowerCase()))
+  return fichiersNommes(demande).filter(f => !la.has(f.normalize('NFC').toLowerCase()))
+}
+
+/** Le vrai nom d'un dossier : sous Windows, une forme abrégée (NOMDOS~1) fait refuser toute écriture à Claude Code. */
+function vraiChemin(d) { try { return fs.realpathSync.native(d) } catch { return d } }
 
 /** Arrête un programme ET ceux qu'il a lancés (sous Windows, kill() n'arrête que le premier). */
 function tuer(enfant, { systeme = process.platform, lancerProcessus = spawn } = {}) {
@@ -137,7 +164,8 @@ function lancer(cheminClaude, plan, demande, { lancerProcessus = spawn, delai = 
       const cle = Object.keys(env).find(k => k.toUpperCase() === 'PATH') || 'PATH'
       env[cle] = plan.passerelle.dossier + path.delimiter + (env[cle] || '')
     }
-    const enfant = lancerProcessus(cheminClaude, argsDe(plan), { windowsHide: true, cwd: plan.dossier, env })
+    const enfant = lancerProcessus(cheminClaude, plan.args || argsDe(plan), { // (Clawd a ses propres options : voir chef.js)
+      windowsHide: true, cwd: vraiChemin(plan.dossier), env })
     let erreurs = '', reste = '', fini = false
     const lignes = [] // sans les miettes de texte (stream_event) : elles ne servent qu'au direct
     const recevoir = l => {
@@ -343,6 +371,7 @@ function noterDansCarnet(racine, plan, demande, r, date = new Date().toISOString
     demande: demande.slice(0, 200), ok: r.ok, jetons: r.jetons, lu: r.lu || 0, ecrit: r.ecrit || 0,
     relu: r.relu || 0, coutUSD: r.coutUSD, duree: r.duree, refus: r.refus.length, avis: '',
     ...(plan.labo ? { labo: true } : {}),
+    ...(plan.chef ? { chef: true } : {}), // Clawd a préparé un plan : ça se paie, mais ce n'est pas une note
     ...(plan.ia && plan.ia !== 'claude' ? { ia: plan.ia, autreJetons: r.autre ? r.autre.jetons : 0 } : {}),
   })
   ecrireCarnet(racine, carnet)
@@ -374,6 +403,6 @@ function cumul(carnet, zone, fichier) {
 }
 
 module.exports = {
-  PLAFOND, FICHIER_CARNET, usageAutreIA, verifierDemande, preparer, argsDe, photo, changements,
+  PLAFOND, plafondDe, plafondDuCollegue, sitesCites, FICHIER_CARNET, usageAutreIA, verifierDemande, preparer, argsDe, photo, changements, fichiersNommes, manquants, vraiChemin,
   lancer, tuer, direct, quota, avecSuite, lireResultat, lireCarnet, noterDansCarnet, donnerAvis, cumul,
 }

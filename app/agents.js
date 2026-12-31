@@ -307,6 +307,7 @@ function lireEquipe(racine, etat) {
         mission: ligne(mission, E.MAX_TEXTE),
         critere: ligne(critere, E.MAX_TEXTE),
         ecrit: /\b(Write|Edit)\b/.test(outils),         // peut-il créer des fichiers ?
+        web: /\bWeb(Search|Fetch)\b/.test(outils),      // peut-il chercher sur internet ?
       })
     }
   }

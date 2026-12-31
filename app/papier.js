@@ -29,6 +29,8 @@
     bureau: 'M4 20V6.5h9V20M13 10.5h7V20M3 20h18M7 10h3M7 13.5h3M7 17h3M16 14h1.5M16 17h1.5', embaucher: 'M6 8.500h8.500v6.500H6zM8 15v3M12.500 15v3M8.800 11v1M11.800 11v1M18 6.500v5M15.500 9h5', plume: 'M5 19c1-7 5-12.500 14-14-1 7-4.500 11.500-11 12M5 19l6.500-7.500',
     lettre: 'M4.500 7h15v10.500h-15zM5 7.500l7 5.500 7-5.500', etagere: 'M4 10h16M4 19h16M6.500 10V5h3v5M12.500 10V6.500h2.500V10M9 19v-5h2.500v5M15.500 19a2 2 0 1 1 .01 0',
     clawd: 'M5.5 7.5h13v8h-13zM3.5 10.5h2M18.5 10.5h2M7.5 15.5v3M10.5 15.5v3M13.5 15.5v3M16.5 15.5v3M9.3 10.3v1.8M14.7 10.3v1.8',
+    idee: 'M9 16.500c0-2-2.800-3.200-2.800-6.700a5.800 5.800 0 0 1 11.600 0c0 3.500-2.800 4.700-2.800 6.700zM9.700 19.500h4.600M12 16v-4M10.300 10.500l1.700 1.500 1.700-1.500',
+    monter: 'M6 14.500 12 8.500l6 6', descendre: 'M6 9.500l6 6 6-6',
     allumer: 'M12 4v7.5M7.6 7a7 7 0 1 0 8.8 0', plus: 'M12 5.500v13M5.500 12h13',
     fermer: 'M6.500 6.500l11 11M17.500 6.500l-11 11', retour: 'M14.500 5.500 8 12l6.500 6.500', son: 'M5 10v4h3l4 3.500v-11L8 10zM15 9.500a3.500 3.500 0 0 1 0 5M17.500 7a7 7 0 0 1 0 10', muet: 'M5 10v4h3l4 3.500v-11L8 10zM15.500 10l4 4M19.500 10l-4 4',
     reglages: 'M5 8h8M17 8h2M5 16h2M11 16h8M15 5.800v4.400M9 13.800v4.400', tasse: 'M5 9h11v5.500a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 10.500h1.500a2.200 2.200 0 0 1 0 4.500H16M8.500 3.800v2M12.500 3.800v2',
@@ -63,10 +65,10 @@
     return g
   }
   const champ = (titre, controle, aide) => { const c = el('label.champ', el('span.champ-titre', titre), controle, aide && el('small.aide', aide)); return c }
-  function texte(valeur, change, { lignes = 0, max = 160, exemple = '', ...a } = {}) {
+  function texte(valeur, change, { lignes = 0, max = 160, exemple = '', haut = 320, ...a } = {}) {
     const t = el(lignes ? 'textarea.texte' : 'input.texte', { value: valeur || '', placeholder: exemple, maxLength: max, spellcheck: true, ...a })
     if (lignes) t.rows = lignes; else t.type = 'text'
-    const grandir = () => { if (lignes) { t.style.height = 'auto'; const h = t.scrollHeight + 4; t.style.height = Math.min(320, h) + 'px'; t.style.overflowY = h > 320 ? 'auto' : 'hidden' } }
+    const grandir = () => { if (lignes) { t.style.height = 'auto'; const h = t.scrollHeight + 4; t.style.height = Math.min(haut, h) + 'px'; t.style.overflowY = h > haut ? 'auto' : 'hidden' } }
     t.addEventListener('input', () => { grandir(); change(t.value) }); requestAnimationFrame(grandir)
     return t
   }

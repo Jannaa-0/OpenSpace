@@ -1,6 +1,7 @@
 // OpenSpace 3 — l'arrivée. La première fois : des bureaux dans le noir, un
-// interrupteur, puis Clawd explique où l'on va. On écrit librement ce qui nous
-// occupe, et l'open space pousse au fur et à mesure. Aucun token n'est utilisé.
+// interrupteur, puis Clawd. On choisit jusqu'où il nous aide, on lui dit notre
+// idée, et il propose un plan (voir projet.js). Ou bien on installe ses bureaux
+// soi-même, sans utiliser un seul token.
 ;(async function () {
   'use strict'
   const { $, el, icone, bouton, rond, texte, typo } = window.Papier
@@ -42,19 +43,26 @@
   // ---- Faire connaissance ----
   // Quatre cartes, à droite, là où s'ouvriront ensuite toutes les feuilles. Rien n'est
   // écrit sur l'ordinateur avant le tout dernier clic.
-  const r = { prenom: '', bureaux: [] } // un bureau : { nom, description, cle, murs }
+  const P = window.Projet
+  const r = { prenom: '', bureaux: [], guidage: 'guide' } // un bureau : { nom, description, cle, murs }
   const claude = I.voirClaude()         // déjà en coulisses : le chemin gagne une étape s'il manque
+  await I.relire()
   const reponses = () => ({ prenom: r.prenom, bureaux: r.bureaux.map(({ nom, description }) => ({ nom, description })) })
 
-  /** Une carte. `suivre` rend une phrase si quelque chose manque, sinon passe à la suite. */
-  function carte({ titre, sous, corps, suite = 'Continuer', suivre, retour = null, passer = null, note = '', vue = ['maison'] }) {
-    const alerte = el('p.avis.rouge', { hidden: true, role: 'alert' }), fort = el('button.bouton.fort', { type: 'submit' }, suite)
-    const dire = x => { alerte.textContent = typo(x || ''); alerte.hidden = !x; if (x) alerte.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }
-    const avancer = async () => { if (fort.disabled) return; fort.disabled = true; const x = await suivre(); fort.disabled = false; dire(x) }
-    recit.replaceChildren(el('form', { onsubmit: e => { e.preventDefault(); avancer() } },
-      el('header.f-tete', el('div.f-titres', el('h2', { tabIndex: -1 }, titre), sous && el('p', sous))),
-      el('div.f-corps', corps, alerte),
-      el('footer.f-pied', fort, retour && bouton('Retour', retour, { sorte: 'nu' }), passer && el('span.pousse', bouton('Passer', passer, { sorte: 'nu' })), note && el('small', note))))
+  /**
+   * Une carte. `suivre` rend une phrase si quelque chose manque, sinon passe à la
+   * suite. Même signature que la feuille de projet.js : la préparation d'un plan
+   * se déroule ici comme là-bas.
+   */
+  function carte({ titre, sous, corps, suite = 'Continuer', suivre, retour = null, passer = null, autres = null, note = '', vue = ['maison'] }) {
+    const alerte = el('p.avis.rouge', { hidden: true, role: 'alert' }), fort = suite && el('button.bouton.fort', { type: 'submit' }, el('span', suite))
+    const dire = x => { alerte.textContent = typo(x || ''); alerte.hidden = !x }
+    dire.avancer = async () => { if (!fort || fort.disabled) return; fort.disabled = true; const x = await suivre(); fort.disabled = false; dire(x) }
+    dire.nommer = t => { if (fort) fort.lastChild.textContent = t }
+    recit.replaceChildren(el('form', { onsubmit: e => { e.preventDefault(); dire.avancer() } },
+      el('header.f-tete', retour && rond('retour', 'Retour', retour), el('div.f-titres', el('h2', { tabIndex: -1 }, titre), sous && el('p', sous))),
+      el('div.f-corps', corps),
+      el('footer.f-pied', alerte, fort, autres, passer && el('span.pousse', bouton('Passer', passer, { sorte: 'nu' })), note && el('small', note))))
     recit.className = 'cote'; recit.hidden = false; I.regarder(...vue); S.jouer('papier')
     setTimeout(() => { const a = recit.querySelector('[data-viser]') || recit.querySelector('h2'); if (a) a.focus({ preventScroll: true }) }, 60)
     return dire
@@ -62,21 +70,54 @@
 
   // 1. Qui es-tu ?
   function bonjour() {
-    carte({ titre: 'Bonjour ! Moi, c\'est Clawd.', sous: 'Je fais tourner cet open space. Et toi, comment tu t\'appelles ?', vue: ['guide'], suivre: chemin, passer: () => { r.prenom = ''; chemin() },
+    carte({ titre: 'Bonjour ! Moi, c\'est Clawd.', sous: 'Je fais tourner cet open space. Et toi, comment tu t\'appelles ?', vue: ['guide'], suivre: niveau, passer: () => { r.prenom = ''; niveau() },
       corps: texte(r.prenom, v => { r.prenom = v }, { max: 40, exemple: 'Ton prénom', 'aria-label': 'Ton prénom', 'data-viser': true }) })
   }
 
-  // 2. Où l'on va
+  // 2. Jusqu'où je t'aide : débutant, normal, expert
+  function niveau() {
+    const nom = r.prenom.trim()
+    I.preparer(null); I.fil(false)
+    carte({ titre: nom ? `Bienvenue, ${nom}.` : 'Bienvenue.', sous: 'Ici, tu confies de petites tâches à des collègues. Ce sont des IA : chacune fait une seule chose, et la fait bien. Moi, je les organise. Jusqu\'où je t\'aide ?',
+      corps: P.choisirNiveau(r.guidage, v => { r.guidage = v }), suivre: () => { if (r.guidage === 'pilote') chemin(); else idee(); return '' }, retour: bonjour, note: 'Tu pourras changer d\'avis quand tu veux.', vue: ['guide'] })
+  }
+
+  // 3. Ton idée : Clawd prépare le plan, et l'open space qui va avec
+  let preparation = null, sorte = ''
+  function idee() {
+    // revenir en arrière ne refait pas réfléchir Clawd, sauf si on a changé de niveau
+    if (!preparation || sorte !== r.guidage) preparation = P.preparer({ carte, chemin: true, niveau: sorte = r.guidage, retour: niveau, libre: bureaux, accepter: ouvrirAvecPlan })
+    preparation.demander()
+  }
+  let faite = '' // le bureau est créé : si la suite coince, on ne le recrée pas
+  async function ouvrirAvecPlan(s) {
+    if (!faite) {
+      const rep = { prenom: r.prenom, bureaux: [{ nom: s.envoi.bureau.trim() || 'Mon projet', description: s.idee.trim().slice(0, 200) }] }, p = await api.apercu(rep)
+      if (!p.cles[0]) return 'Le nom du bureau ne peut pas devenir un dossier. Essaie avec des lettres et des chiffres.'
+      const x = await api.creer(rep)
+      if (!x.ok) return 'Je n\'ai pas pu créer le dossier : ' + x.erreur
+      faite = p.cles[0]
+    }
+    s.cle = faite
+    const x = await P.lancer(s); if (x) return x
+    await I.regler({ guidage: r.guidage })
+    recit.hidden = true; recit.className = ''
+    I.oublier(); await I.entrer(); await attendre(700); await I.souvenir('interrupteur', true)
+    P.commencer(faite, `C'est ouvert${r.prenom.trim() ? ', ' + r.prenom.trim() : ''} !`)
+    return ''
+  }
+
+  // Sans plan. Où l'on va, d'abord
   function chemin() {
     const nom = r.prenom.trim(), liste = el('ol.chemin')
     const pas = [['bureaux', 'Tes bureaux', 'Un par sujet ou par projet. C\'est toi qui leur donnes un nom.'], ['collegue', 'Ton premier collègue', 'Une IA avec une seule mission. C\'est toi qui la choisis.'], ['note', 'Ta première note', 'Tu lui demandes quelque chose, il te répond. Ensuite, l\'open space est à toi.']]
     const peindre = () => liste.replaceChildren(...pas.map(([, t, d], i) => el('li', el('i', String(i + 1)), el('div', el('b', t), el('p', d)))))
     peindre()
     claude.then(ok => { if (!ok) { pas.splice(1, 0, ['claude', 'Relier Claude', 'C\'est lui qui fait vivre les collègues. Il faut un compte Claude payant : on regarde ça ensemble.']); peindre() } })
-    carte({ titre: nom ? `Bienvenue, ${nom}.` : 'Bienvenue.', sous: 'Ici, tu confies de petites tâches à des collègues. Ce sont des IA : chacune fait une seule chose, et la fait bien. Voilà où on va :', corps: liste, suite: 'Commencer', suivre: bureaux, retour: bonjour, note: 'Rien ne s\'écrit sur ton ordinateur avant que tu dises oui.', vue: ['guide'] })
+    carte({ titre: nom ? `À toi de jouer, ${nom}.` : 'À toi de jouer.', sous: 'Voilà par où on passe. Ensuite, je te laisse les commandes.', corps: liste, suite: 'Commencer', suivre: bureaux, retour: niveau, note: 'Rien ne s\'écrit sur ton ordinateur avant que tu dises oui.', vue: ['guide'] })
   }
 
-  // 3. Tes bureaux : on écrit ce qu'on veut, les exemples sont là pour aider
+  // Tes bureaux : on écrit ce qu'on veut, les exemples sont là pour aider
   // un chantier après l'autre : même en cliquant très vite, aucun bureau ne se perd
   let chantier = Promise.resolve()
   const construire = () => (chantier = chantier.then(async () => {
@@ -86,7 +127,7 @@
     return p
   }))
   function bureaux() {
-    I.fil(true)
+    I.preparer(null); I.fil(true); if (r.bureaux.length) construire(); else M.definir({ pieces: [], ambiances: {} })
     const liste = el('ul.bureaux'), exemples = el('div'), conseil = el('p.aide'), rangees = new Map()
     let dire = () => {}, minuterie = 0
     const saisie = texte('', () => dire(''), { max: A.MAX_AUTRE, exemple: 'Mon site web, mes cours, la guitare…', 'aria-label': 'Le nom d\'un bureau', 'data-viser': true, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); ajouter(saisie.value) } } })
@@ -126,7 +167,7 @@
       return ''
     }
     r.bureaux.forEach(poser); ranger(); if (r.bureaux.length) construire()
-    dire = carte({ titre: 'Sur quoi tu travailles en ce moment ?', sous: 'Un sujet, un projet, ce que tu veux : chacun aura son bureau.', retour: chemin,
+    dire = carte({ titre: 'Sur quoi tu travailles en ce moment ?', sous: 'Un sujet, un projet, ce que tu veux : chacun aura son bureau.', retour: () => { I.fil(false); if (r.guidage === 'pilote') chemin(); else idee() },
       corps: [el('div.ajout', saisie, bouton('Ajouter', () => { if (saisie.value.trim()) ajouter(saisie.value); else saisie.focus() }, { ic: 'plus' })), liste, conseil, exemples],
       note: 'Un ou deux suffisent pour commencer.',
       suivre: async () => {
@@ -140,7 +181,7 @@
       } })
   }
 
-  // 4. Le dernier clic
+  // Le dernier clic
   async function resume() {
     const p = await construire(), n = p.pieces.length
     carte({ titre: r.prenom.trim() ? `Voilà ton open space, ${r.prenom.trim()}.` : 'Voilà ton open space.', sous: `Si tu dis oui, je crée ${n > 1 ? 'ces dossiers' : 'ce dossier'} sur ton ordinateur. Tes collègues y rangeront leur travail.`, retour: bureaux, suite: n > 1 ? `Créer mes ${n} bureaux` : 'Créer mon bureau',
@@ -151,6 +192,7 @@
         const x = await api.creer(reponses())
         if (!x.ok) return 'Je n\'ai pas pu créer le dossier : ' + x.erreur
         for (const b of r.bureaux) if (b.cle && b.murs) await api.decorer(b.cle, b.murs)
+        await I.regler({ guidage: r.guidage })
         installer(); return ''
       } })
   }
