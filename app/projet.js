@@ -35,7 +35,7 @@
     let v = D().maison.reglages.guidage || 'ensemble'
     I.ouvrir({
       nom: 'niveau', titre: 'Jusqu\'où je t\'aide ?', sous: 'Tu peux changer d\'avis quand tu veux.', portrait: M.portrait({}, true), vue: ['guide'], corps: choisirNiveau(v, x => { v = x }),
-      pied: bouton(suite ? 'Continuer' : 'C\'est bon', async () => { await I.regler({ guidage: v }); I.dessiner(); if (suite && v !== 'pilote') suite(); else { I.fermer(); I.mot({ guide: 'Je m\'occupe de tout, tu n\'as qu\'à dire oui.', ensemble: 'Je propose, et on décide ensemble.', pilote: 'Tu as les commandes. Je suis près de la machine à café.' }[v]) } }, { sorte: 'fort' }),
+      pied: bouton(suite ? 'Continuer' : 'C\'est bon', async () => { await I.regler(J.changerNiveau(guidage(), v)); I.dessiner(); if (suite && v !== 'pilote') suite(); else { I.fermer(); I.mot({ guide: 'Je m\'occupe de tout, tu n\'as qu\'à dire oui.', ensemble: 'Je propose, et on décide ensemble.', pilote: 'Tu as les commandes. Je suis près de la machine à café.' }[v]) } }, { sorte: 'fort' }),
     })
   }
 

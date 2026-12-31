@@ -924,7 +924,7 @@
     const trouvees = ia.filter(x => x.trouve)
     ouvrir({ nom: 'reglages', titre: 'Réglages', corps: [
       champ('Ton prénom', texte(P.prenom, v => { P.prenom = v; profil() }, { max: 40 })),
-      el('div.champ', el('span.champ-titre', 'Jusqu\'où Clawd t\'aide'), window.Projet.choisirNiveau(guidage(), async v => { await regler({ guidage: v }); dessiner() })),
+      el('div.champ', el('span.champ-titre', 'Jusqu\'où Clawd t\'aide'), window.Projet.choisirNiveau(guidage(), async v => { await regler(J.changerNiveau(guidage(), v)); dessiner() })),
       ...champsProfil(),
       el('div.champ', el('span.champ-titre', 'L\'ambiance'), curseur('Sons', 'sons'), curseur('Musique', 'musique'), choix([['calme', 'Sans neige ni feuilles qui tombent']], r.calme ? ['calme'] : [], v => regler({ calme: v.includes('calme') }), { multiple: true, nom: 'Calme' })),
       el('div.champ', el('span.champ-titre', 'Les voisins'), trouvees.length ? choix(trouvees.map(x => [x.cle, visageIA(x.cle, { teinte: 'ocre', accessoire: 'rien' })]), trouvees.filter(x => x.actif).map(x => x.cle), async v => { for (const x of trouvees) if (x.actif !== v.includes(x.cle)) { x.actif = !x.actif; await api.activerIA(x.cle, x.actif) } await relire() }, { multiple: true, sorte: 'ias', nom: 'Autres IA' }) : null,

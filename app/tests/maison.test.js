@@ -98,6 +98,15 @@ test('les trois repères d\'une note', () => {
   for (const t of ['Combien de personnes puis-je inviter ?', 'Fais-moi un plan de révision en 5 étapes', 'Combien d\'idées as-tu ?', '']) assert.equal(J.pourClawd(t), false, t)
 })
 
+test('redemander de l\'aide ramène le guide ; en demander moins ne touche à rien', () => {
+  assert.deepEqual(J.changerNiveau('pilote', 'guide'), { guidage: 'guide', visite: true })
+  assert.deepEqual(J.changerNiveau('pilote', 'ensemble'), { guidage: 'ensemble', visite: true })
+  assert.deepEqual(J.changerNiveau('ensemble', 'guide'), { guidage: 'guide', visite: true })
+  assert.deepEqual(J.changerNiveau('guide', 'guide'), { guidage: 'guide' }) // rangé exprès : il le reste
+  assert.deepEqual(J.changerNiveau('guide', 'ensemble'), { guidage: 'ensemble' })
+  assert.deepEqual(J.changerNiveau('ensemble', 'pilote'), { guidage: 'pilote' })
+})
+
 test('le jeu tient debout : 12 souvenirs, des idées complètes', () => {
   const E = require('../embauche-donnees'), A = require('../agents')
   assert.equal(new Set(J.SOUVENIRS.map(s => s.cle)).size, 12)

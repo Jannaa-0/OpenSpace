@@ -151,7 +151,12 @@
   const POUR_CLAWD = /\bcombien (de |d')?(collegues?|clawds?|agents?|assistants?|ia)\b|\bqui (fait|fera|doit faire|s'occupe de) quoi\b|\b(reparti[rs]?|distribue[rsz]?) (les|ses|des|nos|mes) (taches|roles)\b/
   const pourClawd = texte => POUR_CLAWD.test(sansAccent(texte).replace(/’/g, '\'').replace(/\s+/g, ' '))
 
+  // Du plus aidé au plus libre. Demander plus d'aide fait revenir le guide, même rangé.
+  // En demander moins n'y touche pas : « Je pilote » le cache de lui-même.
+  const NIVEAUX = ['guide', 'ensemble', 'pilote']
+  const changerNiveau = (avant, apres) => ({ guidage: apres, ...(NIVEAUX.indexOf(apres) < NIVEAUX.indexOf(avant) ? { visite: true } : {}) })
+
   const tasses = jetons => (Number(jetons) || 0) / TASSE
 
-  return { TASSE, RESERVES, TEINTES, ACCESSOIRES, AMBIANCES, AMBIANCE_DEPART, EXEMPLES, PROJETS, CRITERES, PHRASES, phraseDe, SOUVENIRS, IDEES, ideesPour, decorDe, ambianceDe, reperes, trou, pourClawd, tasses }
+  return { TASSE, RESERVES, TEINTES, ACCESSOIRES, AMBIANCES, AMBIANCE_DEPART, EXEMPLES, PROJETS, CRITERES, PHRASES, phraseDe, SOUVENIRS, IDEES, ideesPour, decorDe, ambianceDe, reperes, trou, pourClawd, changerNiveau, tasses }
 })
